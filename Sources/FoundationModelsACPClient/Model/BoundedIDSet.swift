@@ -1,7 +1,8 @@
 import Logging
 
-/// A set of ids with a fixed size limit. It drops the oldest id when a new id
-/// goes over the limit, so a long-running connection holds a bounded table.
+/// A set of ids in order, with an optional size limit. With a limit, it drops
+/// the oldest id when a new id goes over the limit, so a long-running
+/// connection holds a bounded table. With no limit, it drops no id.
 struct BoundedIDSet<ID: Hashable>: Sendable where ID: Sendable {
     /// The ids, oldest first.
     private var order: [ID] = []
@@ -9,20 +10,20 @@ struct BoundedIDSet<ID: Hashable>: Sendable where ID: Sendable {
     /// The ids, for the lookup.
     private var members: Set<ID> = []
 
-    /// The most ids that the set holds.
-    let limit: Int
+    /// The most ids that the set holds, or `nil` for no limit.
+    let limit: Int?
 
     /// Makes an empty set.
     ///
     /// - Parameter limit: The most ids that the set holds. It must be 1 or
-    ///   more.
-    init(limit: Int) {
-        if limit < 1 {
+    ///   more. `nil` is no limit.
+    init(limit: Int?) {
+        if let limit, limit < 1 {
             let detail = "limit must be 1 or more, got \(limit)"
             assertionFailure(detail)
             Logger(label: ACPClientTelemetry.logLabel).error("\(detail)")
         }
-        self.limit = max(1, limit)
+        self.limit = limit.map { max(1, $0) }
     }
 
     /// The count of the ids in the set.
@@ -46,7 +47,7 @@ struct BoundedIDSet<ID: Hashable>: Sendable where ID: Sendable {
     mutating func insert(_ id: ID) -> ID? {
         guard members.insert(id).inserted else { return nil }
         order.append(id)
-        guard members.count > limit else { return nil }
+        guard let limit, members.count > limit else { return nil }
         let evicted = order.removeFirst()
         members.remove(evicted)
         return evicted

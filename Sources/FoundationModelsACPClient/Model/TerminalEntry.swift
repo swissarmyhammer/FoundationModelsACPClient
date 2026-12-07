@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import Logging
 import Observation
 
 /// An agent-owned terminal, as an observable transcript entry.
@@ -21,8 +22,27 @@ public final class TerminalEntry: ObservableTranscriptEntry {
     /// ``ObservableTranscriptEntry/wireID``.
     public internal(set) var wireID: FoundationModelsACP.SessionEntry.ID?
 
-    /// The output bytes of the terminal.
-    public internal(set) var bytes = Data()
+    /// The output of the terminal. It shares its bytes with the engine, so
+    /// the entry holds no second copy. Read a range with
+    /// `TerminalOutputBytes.data(in:)` when a part is sufficient.
+    public internal(set) var output = AccumulatedTerminal().output
+
+    /// All output bytes of the terminal. Each read makes a copy.
+    ///
+    /// The engine of the session model keeps the output in memory, so the
+    /// read does not fail. If it fails, the log records the error, and the
+    /// value is empty.
+    public var bytes: Data {
+        do {
+            return try output.data()
+        } catch {
+            Logger(label: ACPClientTelemetry.logLabel).error(
+                "The output of a terminal cannot be read.",
+                metadata: ["error.type": "\(type(of: error))"]
+            )
+            return Data()
+        }
+    }
 
     /// The exit status, or `nil` while the command runs.
     public internal(set) var exitStatus: TerminalExitStatus?
@@ -60,7 +80,7 @@ public final class TerminalEntry: ObservableTranscriptEntry {
             recordKindMismatch()
             return
         }
-        assign(terminal.output, to: \.bytes)
+        assign(terminal.output, to: \.output)
         assign(terminal.exitStatus.currentValue, to: \.exitStatus)
         assign(terminal.command.currentValue, to: \.command)
         assign(terminal.cwd.currentValue, to: \.cwd)

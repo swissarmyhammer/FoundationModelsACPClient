@@ -53,4 +53,12 @@ struct BoundedIDSetTests {
 
         #expect(ids.insert(1) == nil)
     }
+
+    @Test func aSetWithNoLimitEvictsNothing() {
+        let added = 0..<10
+        var ids = BoundedIDSet<Int>(limit: nil)
+
+        #expect(added.allSatisfy { ids.insert($0) == nil })
+        #expect(ids.count == added.count)
+    }
 }

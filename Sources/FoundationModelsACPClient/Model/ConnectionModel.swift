@@ -692,7 +692,7 @@ public final class ConnectionModel {
             }
         }
         pendingEvents[sessionId, default: []].append(event)
-        if pendingEvents[sessionId, default: []].count > pendingLimits.maximumUpdatesPerSession {
+        if let limit = pendingLimits.maximumUpdatesPerSession, pendingEvents[sessionId, default: []].count > limit {
             pendingEvents[sessionId] = nil
             pendingOrder.remove(sessionId)
             sessionsWithMissedEvents.insert(sessionId)

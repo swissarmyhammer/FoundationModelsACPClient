@@ -126,17 +126,23 @@ struct SessionModelWireEntryTests {
         #expect(model.entry(forWireID: replayOnlyMessageID) == nil)
     }
 
-    @Test(arguments: everyKindIDs)
-    func theTextFormOfAWireIDReadsBackTheSameID(_ id: FoundationModelsACP.SessionEntry.ID) {
-        #expect(FoundationModelsACP.SessionEntry.ID(searchHitID: id.searchHitID) == id)
+    @Test(arguments: everyKindIDs.dropLast())
+    func theTextFormOfAWireIDReadsBackTheSameID(_ id: FoundationModelsACP.SessionEntry.ID) throws {
+        let text = try #require(id.searchHitID)
+        #expect(FoundationModelsACP.SessionEntry.ID(searchHitID: text) == id)
     }
 
-    @Test(arguments: everyKindIDs)
+    @Test func theIDOfAnEntryWithNoWireIDHasNoTextForm() throws {
+        #expect(try #require(everyKindIDs.last).searchHitID == nil)
+    }
+
+    @Test(arguments: everyKindIDs.dropLast())
     func theParsedTextFormOfAWireIDGivesTheEntryOfThatID(_ id: FoundationModelsACP.SessionEntry.ID) throws {
         let model = liveModel(of: everyKindUpdates)
         let expected = try #require(model.entry(forWireID: id))
 
-        let parsed = try #require(FoundationModelsACP.SessionEntry.ID(searchHitID: id.searchHitID))
+        let text = try #require(id.searchHitID)
+        let parsed = try #require(FoundationModelsACP.SessionEntry.ID(searchHitID: text))
 
         #expect(model.entry(forWireID: parsed)?.id == expected.id)
     }

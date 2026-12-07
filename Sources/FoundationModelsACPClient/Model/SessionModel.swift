@@ -472,10 +472,10 @@ public final class SessionModel: Identifiable {
     /// A search hit gives the wire id as text, in the one text form of
     /// FoundationModelsACP: `SessionEntry.ID.searchHitID`, for example
     /// `tool:<toolCallId>`. Read the text with
-    /// `SessionEntry.ID(searchHitID:)` of FoundationModelsACP (the
-    /// `LosslessStringConvertible` initializer gives the same result), then
-    /// give the id to this call. The parse gives `nil` for a text that is not
-    /// in the form. This package keeps no copy of the form.
+    /// `SessionEntry.ID(searchHitID:)` of FoundationModelsACP, then give the
+    /// id to this call. The parse gives `nil` for a text that is not in the
+    /// form. An entry with no wire id has no text form. This package keeps no
+    /// copy of the form.
     ///
     /// Observation does not track this call. A hit can come before the echo
     /// of its prompt, and the echo links later. To see a link that comes
@@ -991,7 +991,7 @@ public final class SessionModel: Identifiable {
         guard !heldEchoes.contains(entry.id) else { return }
         guard let object = self.entry(forWireID: entry.id) else {
             recordDefect(
-                "the engine changed an entry that the model does not have: \(entry.id)",
+                "the engine changed an entry that the model does not have: \(entry.id.searchHitID ?? "no wire id")",
                 log: "The merge engine changed a transcript entry that the session model does not have; the model stays unchanged."
             )
             return

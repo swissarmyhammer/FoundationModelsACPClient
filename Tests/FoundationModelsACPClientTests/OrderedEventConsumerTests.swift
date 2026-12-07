@@ -176,4 +176,30 @@ extension OrderedEventConsumerTests {
         #expect(evicted.transcript.isEmpty)
         #expect(evicted.hasMissedUpdates)
     }
+
+    /// The counts are one more than the limits that FoundationModelsACP had
+    /// before its default became no limit: 64 sessions and 1024 updates.
+    @Test func theDefaultLimitsDiscardNoEventOfASessionWithNoModel() async throws {
+        let connected = try await ResumeConnection.make()
+        defer { await connected.model.disconnect() }
+        let oldest = SessionId(rawValue: "unknown-oldest")
+        let updateCount = 1025
+        for index in 0..<updateCount {
+            try await connected.agent.send(agentChunk(text: "x", message: "m-\(index)"), to: oldest)
+        }
+        for index in 0..<64 {
+            try await connected.agent.send(agentChunk(text: "x", message: "m"), to: SessionId(rawValue: "unknown-\(index)"))
+        }
+        // A later update of the root proves that the earlier updates went by.
+        try await connected.agent.send(agentChunk(text: "mark", message: "root-1"))
+        try await waitForObservation { !connected.root.transcript.isEmpty } orFailWhen: { connected.root.isClosed }
+        connected.agent.setReplay { _ in }
+
+        let model = try await connected.model.resumeSession(
+            ResumeSessionRequest(cwd: AbsolutePath(rawValue: "/"), sessionId: oldest, replayFrom: nil)
+        )
+
+        #expect(model.transcript.count == updateCount)
+        #expect(!model.hasMissedUpdates)
+    }
 }

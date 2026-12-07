@@ -21,6 +21,22 @@ comments:
     3. `AccumulatedTerminal.outputFailure` tells that output bytes are lost. `TerminalEntry` does not show it yet.
     4. A replay can give more than one update for a terminal: a `terminal_update` with the first chunk as the output snapshot, the later chunks, then a `terminal_update` with only the exit status.
   timestamp: 2026-12-07T00:51:49.488915+00:00
+- actor: claude-code
+  id: 01m970ct56fmyhwthrc5exnfwh
+  text: |-
+    Part of this card is done (2026-12-06), so that `main` builds with FoundationModelsACP cfd3791. The full `swift test` passes.
+
+    Done:
+    - `ConnectionModel.swift` and `BoundedIDSet` accept nil as no limit. With the default limits, no pending event is discarded (test with 1025 updates of one session and 65 sessions).
+    - `TerminalEntry` has `output` (`TerminalOutputBytes`), which shares its bytes with the engine. `bytes` is now computed from it, and each read makes a copy.
+    - The tests of the text form of a wire id, the comment at `entry(forWireID:)`, and the one text with a `SessionEntry.ID` in it (`SessionModel.changeEntry`).
+
+    Not done:
+    - `closedSessionLimit` (1024) has no named source.
+    - The examination of the test in `ConnectionModelSessionTests.swift` that uses both streams. It passes with no change.
+    - `TerminalEntry` does not show `undecodableOutputCount` or `outputFailure`.
+    - The engine of the session model keeps the output in memory. It does not use `SessionMergeEngine(terminalOutputFile:)` yet.
+  timestamp: 2026-12-07T01:02:52.582705+00:00
 position_column: todo
 position_ordinal: '80'
 title: Optional SessionUpdateBufferLimits of FoundationModelsACP, and the limits of the pending events
