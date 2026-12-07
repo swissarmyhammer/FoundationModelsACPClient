@@ -11,6 +11,16 @@ comments:
     2. The comment at `Sources/FoundationModelsACPClient/Model/SessionModel.swift:476` names the `LosslessStringConvertible` initializer, which is removed. Remove that part of the comment.
     3. `Sources/FoundationModelsACPClient/Model/ConnectionModel.swift` lines 254, 269 and 695 read the buffer limits as `Int`. They are `Int?` now (see the description of this task).
   timestamp: 2026-12-07T00:33:42.651173+00:00
+- actor: claude-code
+  id: 01m96zrjkgw5xmynfn43txgkht
+  text: |-
+    FoundationModelsACP cfd3791 (2026-12-06) changes the type of `AccumulatedTerminal.output` from `Data` to `TerminalOutputBytes`. When this package updates its pin:
+
+    1. `Sources/FoundationModelsACPClient/Model/TerminalEntry.swift:63` assigns `terminal.output` to `bytes` (`Data`). Keep the `TerminalOutputBytes` value in the entry, and read a range only when a view needs it. A copy of all bytes into `bytes` would put the output in memory again. `text` can use `AccumulatedTerminal.outputText`, which also tells about lost bytes and a missing file.
+    2. The session model makes its engine with no files, so the output stays in memory. To use files, the host gives a folder, and the model makes `SessionMergeEngine(terminalOutputFile:)` with `ToolOutputFile.create(in:named:pathExtension:)` of FoundationModelsExtras. The host removes the folder with the session.
+    3. `AccumulatedTerminal.outputFailure` tells that output bytes are lost. `TerminalEntry` does not show it yet.
+    4. A replay can give more than one update for a terminal: a `terminal_update` with the first chunk as the output snapshot, the later chunks, then a `terminal_update` with only the exit status.
+  timestamp: 2026-12-07T00:51:49.488915+00:00
 position_column: todo
 position_ordinal: '80'
 title: Optional SessionUpdateBufferLimits of FoundationModelsACP, and the limits of the pending events
