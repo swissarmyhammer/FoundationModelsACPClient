@@ -5,8 +5,8 @@ import FoundationModelsExtras
 ///
 /// ``ConnectionModel/initialize(_:)`` calls ``resolve()`` one time for each
 /// `initialize`, and sends the actor in the `_meta` of the request, under
-/// `GraphQLActor.initializeMetaKey`. The agent accepts the claim only from a
-/// user-device connection, and puts it into each GraphQL viewer. Thus the
+/// `GraphQLActor.initializeMetaKey`. The agent puts the accepted claim into
+/// each GraphQL viewer of the connection. Thus the
 /// agent can tell the edits of the person from the edits of the agent.
 ///
 /// ``LocalUserIdentitySource`` is the default source of ``ConnectionModel``.

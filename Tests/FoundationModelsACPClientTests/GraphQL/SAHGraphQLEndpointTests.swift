@@ -235,6 +235,41 @@ struct SAHGraphQLEndpointTests {
         }
     }
 
+    @Test func theViewerOfTheAgentDecidesTheWriterOfAMutationThroughTheTunnel() async throws {
+        let agentPerson = GraphQLActor(id: "local/person-a", name: "Person A")
+        let clientPerson = GraphQLActor(id: "local/person-b", name: "Person B")
+        let tunnel = try await KanbanTunnel.make(viewer: GraphQLViewer(clientId: "client-1", actor: agentPerson))
+        defer { await tunnel.close() }
+        let endpoint = try await tunnel.tunnelEndpoint()
+
+        // The client gives a different person. The agent must not use it.
+        let added = try await endpoint.execute(
+            query: addTaskMutation, variables: ["input": ["title": "Write the tests"]], operationName: nil,
+            viewer: GraphQLViewer(clientId: "other", actor: clientPerson))
+        #expect(errorCodes(in: added) == [], "\(added)")
+
+        // The newest change of the board is the addTask of the tunnel call.
+        let historyQuery = "query History { board { history(first: 1) { items { actor { name aliases } } } } }"
+        let history = try await tunnel.graph.execute(
+            query: historyQuery, variables: [:], operationName: "History", viewer: nil)
+        #expect(errorCodes(in: history) == [], "\(history)")
+        guard case .object(let response)? = try? JSONDecoder().decode(JSONValue.self, from: Data(history.utf8)),
+            case .object(let data)? = response["data"],
+            case .object(let board)? = data["board"],
+            case .object(let page)? = board["history"],
+            case .array(let items)? = page["items"],
+            case .object(let change)? = items.first,
+            case .object(let actor)? = change["actor"]
+        else {
+            Issue.record("The history has no actor: \(history)")
+            return
+        }
+        #expect(actor["name"] == .string(agentPerson.name), "\(history)")
+        #expect(actor["aliases"] == .array([.string(agentPerson.id)]), "\(history)")
+        #expect(actor["name"] != .string(clientPerson.name))
+        #expect(actor["name"] != .string("tester"))
+    }
+
     @Test func anEndpointWithTheServerScopeSendsNoSession() async throws {
         let list = [SAH.GraphQL.Endpoint(name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }")]
         let result = SAH.GraphQL.ExecutionResult(data: .object(["y": .number(1)]))
