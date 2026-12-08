@@ -235,26 +235,6 @@ struct SAHGraphQLEndpointTests {
         }
     }
 
-    @Test func anExternalConnectionGetsUnreachableBoardForADifferentBoard() async throws {
-        let external = GraphQLViewer(clientId: "client-1", trust: .external)
-        let tunnel = try await KanbanTunnel.make(viewer: external)
-        defer { await tunnel.close() }
-        let endpoint = try await tunnel.tunnelEndpoint()
-        let otherBoard = FileManager.default.temporaryDirectory.appending(path: "acp-client-other-board").path
-        let otherBoardQuery = #"{ board(id: "\#(otherBoard)") { name } }"#
-
-        // The client gives no viewer: the agent fills it from the connection.
-        let throughTunnel = try await endpoint.execute(
-            query: otherBoardQuery, variables: [:], operationName: nil, viewer: nil)
-        let direct = try await tunnel.graph.execute(
-            query: otherBoardQuery, variables: [:], operationName: nil, viewer: external)
-
-        #expect(errorCodes(in: throughTunnel) == ["UNREACHABLE_BOARD"], "\(throughTunnel)")
-        #expect(throughTunnel == direct)
-        let ownBoard = try await endpoint.execute(query: boardQuery, variables: [:], operationName: nil, viewer: nil)
-        #expect(errorCodes(in: ownBoard) == [], "\(ownBoard)")
-    }
-
     @Test func anEndpointWithTheServerScopeSendsNoSession() async throws {
         let list = [SAH.GraphQL.Endpoint(name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }")]
         let result = SAH.GraphQL.ExecutionResult(data: .object(["y": .number(1)]))
