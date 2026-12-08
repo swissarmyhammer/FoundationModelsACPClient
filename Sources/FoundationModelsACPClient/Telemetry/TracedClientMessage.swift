@@ -164,6 +164,30 @@ extension ForkSessionRequest: TracedClientMessage {
     var tracedSessionId: SessionId? { sessionId }
 }
 
+extension SAH.Trash.TrashRequest: TracedClientMessage {
+    /// The `_sah/session/trash` method.
+    static let method = ClientRequestSpan.Method.trashSession
+
+    /// The session to move to the Trash.
+    var tracedSessionId: SessionId? { sessionId }
+}
+
+extension SAH.Trash.PutBackRequest: TracedClientMessage {
+    /// The `_sah/session/putBack` method.
+    static let method = ClientRequestSpan.Method.putBackSession
+
+    /// The session to put back.
+    var tracedSessionId: SessionId? { sessionId }
+}
+
+extension SAH.Trash.EmptyTrashRequest: TracedClientMessage {
+    /// The `_sah/session/emptyTrash` method.
+    static let method = ClientRequestSpan.Method.emptyTrash
+
+    /// `nil`: the call can name more than one session, or none.
+    var tracedSessionId: SessionId? { nil }
+}
+
 extension LoginAuthRequest: TracedClientMessage {
     /// The `auth/login` method.
     static let method = ClientRequestSpan.Method.login

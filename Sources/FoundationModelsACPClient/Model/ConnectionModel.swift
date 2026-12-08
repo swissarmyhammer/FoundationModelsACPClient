@@ -71,6 +71,32 @@ public final class ConnectionModel {
     /// an earlier generation is discarded.
     @ObservationIgnored var sessionListGeneration = 0
 
+    /// The session list that the model holds, or `nil` when no
+    /// ``refreshSessions(cwd:)`` started on the open connection. A call of
+    /// the session Trash loads the held list again, with as many pages as it
+    /// holds.
+    @ObservationIgnored var heldSessionList: HeldSessionList?
+
+    /// The trashed sessions that the last ``refreshTrashedSessions(cwd:)``
+    /// gave, in list order, with the time of each move to the Trash.
+    /// ``trashSession(_:)``, ``putBackSession(_:)`` and ``emptyTrash(_:)``
+    /// keep it current.
+    ///
+    /// The list holds one item for each session id. It is empty until the
+    /// first ``refreshTrashedSessions(cwd:)``, and each new connection
+    /// empties it.
+    public internal(set) var trashedSessions: [TrashedSession] = []
+
+    /// The query of the last ``refreshTrashedSessions(cwd:)``, or `nil` when
+    /// the model holds no Trash list. Each call of the session Trash loads
+    /// the list again with this query.
+    @ObservationIgnored var trashListQuery: TrashListQuery?
+
+    /// The generation of the Trash list. The start of each refresh and each
+    /// local change of the list change it, so a refresh whose pages started
+    /// in an earlier generation does not change ``trashedSessions``.
+    @ObservationIgnored var trashListGeneration = 0
+
     /// The answer of the agent to the last `initialize` of the open
     /// connection, or `nil` before ``initialize(_:)`` succeeds. Each new
     /// connection sets it back to `nil`. Its auth methods hold one method for
@@ -402,7 +428,10 @@ public final class ConnectionModel {
     /// call this method again with a new transport. Each call forgets the
     /// `initialize` answer, the SAH object (``sah``), and the auth state of
     /// the last connection, so each capability flag is `false` until
-    /// ``initialize(_:)`` runs again.
+    /// ``initialize(_:)`` runs again. Each call also empties
+    /// ``trashedSessions``, and forgets the queries of the session list and
+    /// of the Trash list, so that no call of the session Trash loads a list
+    /// of the last agent.
     /// Each call keeps the method of a successful terminal login, so the
     /// next ``initialize(_:)`` can give ``AuthState/authenticated(_:)``.
     /// Each call also cancels each pending elicitation of the last
@@ -430,6 +459,7 @@ public final class ConnectionModel {
         state = .connecting
         connectionGeneration += 1
         initializeResponse = nil
+        forgetListsOfTheLastConnection()
         authState = .unknown
         hasAdvertisedTerminalAuth = false
         advertisedElicitation = nil

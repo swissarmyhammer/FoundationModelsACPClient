@@ -96,6 +96,16 @@ public enum ClientRequestSpan {
         /// of a session.
         public static let forkSession = "session/fork"
 
+        /// The SAH request that moves a session to the Trash.
+        public static let trashSession = SAH.Trash.Method.trash
+
+        /// The SAH request that moves a session from the Trash back to the
+        /// live sessions.
+        public static let putBackSession = SAH.Trash.Method.putBack
+
+        /// The SAH request that deletes trashed sessions for ever.
+        public static let emptyTrash = SAH.Trash.Method.emptyTrash
+
         /// The request that sends one prompt.
         public static let prompt = "session/prompt"
 

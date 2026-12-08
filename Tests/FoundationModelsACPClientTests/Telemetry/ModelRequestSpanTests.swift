@@ -67,11 +67,18 @@ private enum ModelRequestFixtures {
     /// context.
     static let vendorMeta = JSONValue.object([vendorMemberName: .string(vendorMemberValue)])
 
+    /// The `_meta` of the `initialize` answer: the SAH object with the
+    /// session Trash, so that the Trash calls pass their capability check.
+    static let trashMeta = JSONValue.object([
+        SAH.metaKey: .object(["version": .number(Double(SAH.version)), "graphql": .array([]), "trash": .bool(true)])
+    ])
+
     /// Connects a model that applies each chunk at once to a stub agent that
     /// answers each request that a model sends.
     ///
-    /// The agent advertises each optional session method and one auth method
-    /// that goes to `auth/login`, so no request stops at a capability check.
+    /// The agent advertises each optional session method, the session Trash,
+    /// and one auth method that goes to `auth/login`, so no request stops at
+    /// a capability check.
     /// It sends the answer text during each prompt, and confirms each cancel
     /// with an idle update.
     ///
@@ -88,6 +95,7 @@ private enum ModelRequestFixtures {
                 resumeSessionError: nil,
                 capabilities: InitializeFixtures.fullCapabilities,
                 authMethods: [InitializeFixtures.agentMethod],
+                initializeMeta: trashMeta,
                 sessionListPages: emptySessionList,
                 forkSessionId: otherTestSession
             )
@@ -173,6 +181,15 @@ enum ModelRequest: CaseIterable, Sendable, CustomTestStringConvertible {
     /// `ConnectionModel.logout(_:)`.
     case logout
 
+    /// `ConnectionModel.trashSession(_:)`.
+    case trashSession
+
+    /// `ConnectionModel.putBackSession(_:)`.
+    case putBackSession
+
+    /// `ConnectionModel.emptyTrash(_:)`.
+    case emptyTrash
+
     /// `SessionModel.prompt(_:meta:)`.
     case prompt
 
@@ -194,6 +211,9 @@ enum ModelRequest: CaseIterable, Sendable, CustomTestStringConvertible {
         case .forkSession: ClientRequestSpan.Method.forkSession
         case .login: ClientRequestSpan.Method.login
         case .logout: ClientRequestSpan.Method.logout
+        case .trashSession: ClientRequestSpan.Method.trashSession
+        case .putBackSession: ClientRequestSpan.Method.putBackSession
+        case .emptyTrash: ClientRequestSpan.Method.emptyTrash
         case .prompt: ClientRequestSpan.Method.prompt
         case .cancel: ClientRequestSpan.Method.cancelSession
         case .setConfigOption: ClientRequestSpan.Method.setConfigOption
@@ -236,6 +256,12 @@ enum ModelRequest: CaseIterable, Sendable, CustomTestStringConvertible {
             try await model.login(InitializeFixtures.login)
         case .logout:
             try await model.logout(LogoutAuthRequest())
+        case .trashSession:
+            try await model.trashSession(testSession)
+        case .putBackSession:
+            try await model.putBackSession(testSession)
+        case .emptyTrash:
+            try await model.emptyTrash()
         case .prompt:
             _ = try await model.newSession(ModelRequestFixtures.newSessionRequest)
                 .prompt(ModelRequestFixtures.promptContent)

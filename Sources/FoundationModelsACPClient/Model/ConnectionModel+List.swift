@@ -49,6 +49,7 @@ extension ConnectionModel {
         sessionListGeneration += 1
         sessionListWorkingDirectory = cwd
         sessionListCursor = nil
+        heldSessionList = HeldSessionList()
         try await loadSessionPage(ListSessionsRequest(cwd: cwd), over: connection, merge: .replace)
     }
 
@@ -104,6 +105,7 @@ extension ConnectionModel {
         sessions = merged.filter { childSession(for: $0.sessionId) == nil }
             .keepingLastOfEachID(in: "ConnectionModel.sessions", warningTo: connectionLogger)
         sessionListCursor = page.nextCursor
+        heldSessionList?.countPage(merge == .replace)
     }
 
     /// Patches the listed item of a session with the session information of
@@ -128,6 +130,11 @@ extension ConnectionModel {
     /// `session/delete`, and the model of the session is closed. When the
     /// close fails, the call sends no delete.
     ///
+    /// An agent with the session Trash (``canTrashSessions``) moves the
+    /// session to the Trash, and does not delete it for ever. Then the call
+    /// also loads again the lists that the model holds, as
+    /// ``trashSession(_:)`` does.
+    ///
     /// - Parameter sessionId: The id of the session to delete.
     /// - Throws: ``ConnectionModelError/unsupported(method:)`` when
     ///   ``canDeleteSessions`` is `false`, so the call sends nothing;
@@ -145,6 +152,9 @@ extension ConnectionModel {
             try await connection.deleteSession($0)
         }
         sessions.removeAll { $0.sessionId == sessionId }
+        if canTrashSessions {
+            await makeListsCurrent()
+        }
     }
 }
 

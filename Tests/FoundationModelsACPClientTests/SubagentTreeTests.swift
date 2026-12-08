@@ -388,6 +388,16 @@ extension SubagentTreeTests {
         }
     }
 
+    @Test func trashOfAChildThrowsWithoutSending() async throws {
+        let connected = try await SubagentConnection.make()
+        defer { await connected.model.disconnect() }
+        _ = try await connected.announce(SubagentUpdate(sessionId: firstChild))
+
+        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.trashSession)) {
+            try await connected.model.trashSession(firstChild)
+        }
+    }
+
     @Test func slashCommandsOfAChildAreNotOffered() async throws {
         let connected = try await SubagentConnection.make()
         defer { await connected.model.disconnect() }

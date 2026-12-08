@@ -500,6 +500,27 @@ final class ScriptedStubAgent: Agent {
         self.forkSessionId = forkSessionId ?? session
     }
 
+    /// Serves the three methods of the session Trash. Each one records the
+    /// `_meta` of its request, and answers with an empty result.
+    var extensionHandlers: ExtensionHandlers {
+        var handlers = ExtensionHandlers()
+        handlers.registerTrash(
+            trash: { request in
+                self.record(request.meta, of: ClientRequestSpan.Method.trashSession)
+                return SAH.Trash.TrashResponse()
+            },
+            putBack: { request in
+                self.record(request.meta, of: ClientRequestSpan.Method.putBackSession)
+                return SAH.Trash.PutBackResponse()
+            },
+            emptyTrash: { request in
+                self.record(request.meta, of: ClientRequestSpan.Method.emptyTrash)
+                return SAH.Trash.EmptyTrashResponse()
+            }
+        )
+        return handlers
+    }
+
     func initialize(_ params: InitializeRequest) async throws -> InitializeResponse {
         record(params.meta, of: ClientRequestSpan.Method.initialize)
         return InitializeResponse(
