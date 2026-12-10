@@ -30,7 +30,7 @@ private func connectChain() async throws -> (ResumeConnection, SessionModel, Ses
 struct SessionTreeQueryTests {
     @Test func theRootAndThePathOfAGrandchild() async throws {
         let (connected, child, grandchild) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(grandchild.root === connected.root)
         #expect(connected.root.root === connected.root)
@@ -40,7 +40,7 @@ struct SessionTreeQueryTests {
 
     @Test func aSessionIsFoundByIdInItsOwnTree() async throws {
         let (connected, child, grandchild) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(connected.root.session(withId: queryGrandchild) === grandchild)
         #expect(child.session(withId: firstChild) === child)
@@ -49,7 +49,7 @@ struct SessionTreeQueryTests {
 
     @Test func theNearestOpenAncestorSkipsAClosedAncestor() async throws {
         let (connected, child, grandchild) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(grandchild.nearestOpenAncestor === child)
         child.removeFromParent()
@@ -59,7 +59,7 @@ struct SessionTreeQueryTests {
 
     @Test func theStatusTellsWhyAStateIsUnknown() async throws {
         let (connected, child, grandchild) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(child.status == .running)
         // The grandchild has a snapshot with no state: it is confirmed, and its state is unknown.
@@ -72,7 +72,7 @@ struct SessionTreeQueryTests {
 
     @Test func theControlsOfAChildFollowItsCapabilities() async throws {
         let (connected, child, _) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(connected.root.canPrompt)
         #expect(connected.root.canCancel)
@@ -86,7 +86,7 @@ struct SessionTreeQueryTests {
 
     @Test func aSessionThatWaitsItselfIsNamedByTheFirstWaitingSession() async throws {
         let (connected, child, grandchild) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let request = RequestPermissionRequest(
             options: [PermissionOption(kind: .allowOnce, name: "Allow", optionId: PermissionOptionId(rawValue: "allow"))],
             sessionId: queryGrandchild,
@@ -108,7 +108,7 @@ struct SessionTreeQueryTests {
 
     @Test func anEntryCarriesTheConfirmationAndTheRestoreFailure() async throws {
         let (connected, child, _) = try await connectChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         child.isWorkStateConfirmed = false
         child.restoreFailure = "gone"
 
@@ -120,7 +120,7 @@ struct SessionTreeQueryTests {
 
     @Test func theEndOfAResumeCountsInReplayEndCount() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let before = connected.root.replayEndCount
 
         _ = try await connected.resume(replayFrom: nil)
@@ -130,7 +130,7 @@ struct SessionTreeQueryTests {
 
     @Test func aToolCallLinkToAChildIsObservable() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         try await connected.agent.send(toolCallStatus(id: agentsCall.rawValue, .inProgress))
         try await waitForObservation { connected.root.transcript.first?.toolCall != nil } orFailWhen: {

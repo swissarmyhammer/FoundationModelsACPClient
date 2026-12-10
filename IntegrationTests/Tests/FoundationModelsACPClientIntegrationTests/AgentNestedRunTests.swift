@@ -75,7 +75,7 @@ struct AgentNestedRunTests {
             let agentProcess = try await run.startAgent()
             defer { agentProcess.shutdown() }
             let model = try await run.connect(over: agentProcess, connection: firstConnection).model
-            defer { await model.disconnect() }
+            defer { await model.disconnectAtEnd() }
             let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: run.workspace.path)))
             let closed: @MainActor () -> Bool = { sessionEnded(session) }
 
@@ -134,12 +134,12 @@ struct AgentNestedRunTests {
 
             // The agent process ends while the grandchild waits at the gate.
             first.shutdown()
-            await firstModel.disconnect()
+            await firstModel.disconnectAtEnd()
 
             let second = try await run.startAgent()
             defer { second.shutdown() }
             let model = try await run.connect(over: second, connection: secondConnection).model
-            defer { await model.disconnect() }
+            defer { await model.disconnectAtEnd() }
             let session = try await model.resumeSession(
                 ResumeSessionRequest(
                     cwd: AbsolutePath(rawValue: run.workspace.path),

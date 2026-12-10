@@ -69,7 +69,7 @@ private struct WithdrawalSession {
             session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))
             agent = try #require(built.withLock { $0 })
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             throw error
         }
     }
@@ -122,7 +122,7 @@ struct WithdrawnRequestTests {
 
     @Test func anElicitationThatTheAgentWithdrawsGivesARecordWithTheReason() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let cancellation = OutboundCancellation()
         let call = connected.agent.startElicitation(request, cancellation: cancellation)
         try await connected.waitUntilPending(call) { !connected.session.pendingRequests.isEmpty }
@@ -142,7 +142,7 @@ struct WithdrawnRequestTests {
 
     @Test func aPermissionThatTheAgentWithdrawsWithNoMetaGivesARecordWithNoReason() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let call = connected.agent.startPermission(SessionModelFixtures.permissionRequest())
         try await connected.waitUntilPending(call) { !connected.session.pendingPermissions.isEmpty }
         let pending = try #require(connected.session.pendingRequests.first)
@@ -160,7 +160,7 @@ struct WithdrawnRequestTests {
     /// the reason of the `$/cancel_request` reaches it too.
     @Test func aPermissionThatTheAgentWithdrawsGivesARecordWithTheReason() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let cancellation = OutboundCancellation()
         let call = connected.agent.startPermission(SessionModelFixtures.permissionRequest(), cancellation: cancellation)
         try await connected.waitUntilPending(call) { !connected.session.pendingPermissions.isEmpty }
@@ -180,7 +180,7 @@ struct WithdrawnRequestTests {
 
     @Test func dismissWithdrawnRemovesTheRecord() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let call = connected.agent.startElicitation(request)
         try await connected.waitUntilPending(call) { !connected.session.pendingRequests.isEmpty }
         call.cancel()
@@ -195,7 +195,7 @@ struct WithdrawnRequestTests {
 
     @Test func anAnswerOfTheUserGivesNoRecord() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let call = connected.agent.startElicitation(request)
         try await connected.waitUntilPending(call) { !connected.session.pendingElicitations.isEmpty }
         let pending = try #require(connected.session.pendingElicitations.first)
@@ -211,13 +211,13 @@ struct WithdrawnRequestTests {
     /// before the close.
     @Test func theCloseEmptiesTheList() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let call = connected.agent.startElicitation(request)
         try await connected.waitUntilPending(call) { !connected.session.pendingRequests.isEmpty }
         call.cancel()
         try await connected.waitForRecord()
 
-        await connected.model.disconnect()
+        await connected.model.disconnectAtEnd()
 
         #expect(connected.session.withdrawnRequests.isEmpty)
         _ = try? await call.value
@@ -229,7 +229,7 @@ struct WithdrawnRequestTests {
     /// the model is disconnected.
     @Test func aTransportCloseWithAPendingRequestGivesNoRecord() async throws {
         let connected = try await WithdrawalSession()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let call = connected.agent.startElicitation(request)
         try await connected.waitUntilPending(call) { !connected.session.pendingRequests.isEmpty }
         let changed = Mutex(false)

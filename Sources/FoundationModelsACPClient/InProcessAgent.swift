@@ -37,7 +37,7 @@ import FoundationModelsACP
 ///     protocolVersion: ACPClient.supportedProtocolVersion,
 ///     capabilities: ACPClient.advertisedCapabilities))
 /// // 4. Close the connection. Then let the agent close its sessions.
-/// await model.disconnect()
+/// try await model.disconnect()
 /// await composed.waitForConnectionTeardown()
 /// ```
 ///
@@ -85,7 +85,14 @@ public enum InProcessAgent {
             makeAgent
         )
         Task {
-            _ = await agentConnection.closed
+            // The wait throws only when this task is cancelled, and nothing
+            // cancels it. On a cancel the task stops its watch and closes
+            // nothing: the model's disconnect closes the pair.
+            do {
+                _ = try await agentConnection.closed
+            } catch {
+                return
+            }
             agentEnd.close()
             clientEnd.close()
         }

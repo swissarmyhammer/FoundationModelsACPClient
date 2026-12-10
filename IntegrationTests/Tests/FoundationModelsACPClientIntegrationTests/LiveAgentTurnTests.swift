@@ -50,7 +50,7 @@ struct LiveAgentTurnTests {
         let model = try await connectedModel(over: agentProcess.transport, clientName: Self.clientName)
         // The disconnect of the body is the behavior under test. This one
         // closes the connection also when the body throws first.
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
         #expect(model.state == .connected)
 
         let session = try await model.newSession(
@@ -71,7 +71,7 @@ struct LiveAgentTurnTests {
         #expect(idle.stopReason == .endTurn)
         #expect(!agentText(in: session).isEmpty, "the transcript holds no agent message with text")
 
-        await model.disconnect()
+        await model.disconnectAtEnd()
         #expect(model.openSessions.isEmpty)
         #expect(session.isClosed)
         #expect(model.state == .disconnected)

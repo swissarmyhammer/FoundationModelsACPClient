@@ -77,7 +77,7 @@ private struct TunnelConnection {
                 agent: try #require(made.elements.last),
                 agentConnection: try #require(connections.elements.last))
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             throw error
         }
     }
@@ -168,7 +168,7 @@ private struct RecordedTunnelConnection {
         do {
             _ = try await model.initialize(makeInitializeRequest())
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             throw error
         }
         return RecordedTunnelConnection(model: model, agentConnection: agentConnection, lines: lines)
@@ -192,7 +192,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func executeSendsTheRequestOnTheWireAndGivesTheResult() async throws {
         let result = SAH.GraphQL.ExecutionResult(data: .object(["board": .object(["name": .string("Work")])]))
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, executeResult: result) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let answer = try await tunnel.client.execute(
             sessionId: sessionId,
@@ -214,7 +214,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func executeGivesTheGraphQLErrorsOfTheResultWithNoThrow() async throws {
         let result = SAH.GraphQL.ExecutionResult(errors: cursorExpiredErrors)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, executeResult: result) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let answer = try await tunnel.client.execute(sessionId: nil, document: boardQuery)
 
@@ -223,7 +223,7 @@ struct SAHGraphQLClientConnectionTests {
 
     @Test func executeOnAClosedConnectionThrowsConnectionClosed() async throws {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0) }
-        await tunnel.model.disconnect()
+        await tunnel.model.disconnectAtEnd()
 
         await #expect(throws: SAHGraphQLError.connectionClosed) {
             try await tunnel.client.execute(sessionId: sessionId, document: boardQuery)
@@ -234,7 +234,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func endpointsGivesTheListOfTheAgent() async throws {
         let list = [SAHEndpointFixtures.wireEndpoint]
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, endpointList: list) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let endpoints = try await tunnel.client.endpoints()
 
@@ -250,7 +250,7 @@ struct SAHGraphQLClientConnectionTests {
             schema: "type Query { future: Int settings: Int }",
             groups: [SAHEndpointFixtures.futureGroup, SAHEndpointFixtures.settingsGroup])
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, endpointList: [endpoint]) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let endpoints = try await tunnel.client.endpoints()
 
@@ -260,7 +260,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func endpointsWithASAHObjectSendsTheRequestAndGivesTheLiveList() async throws {
         let tunnel = try await RecordedTunnelConnection.make(
             initializeMeta: SAH.InitializeMeta(graphql: [initializeEndpoint]))
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let endpoints = try await tunnel.client.endpoints()
 
@@ -270,7 +270,7 @@ struct SAHGraphQLClientConnectionTests {
 
     @Test func endpointsWithNoSAHObjectSendsTheRequest() async throws {
         let tunnel = try await RecordedTunnelConnection.make(initializeMeta: nil)
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let endpoints = try await tunnel.client.endpoints()
 
@@ -280,7 +280,7 @@ struct SAHGraphQLClientConnectionTests {
 
     @Test func endpointsOnAClosedConnectionThrowsConnectionClosed() async throws {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0) }
-        await tunnel.model.disconnect()
+        await tunnel.model.disconnectAtEnd()
 
         await #expect(throws: SAHGraphQLError.connectionClosed) {
             try await tunnel.client.endpoints()
@@ -290,7 +290,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func subscribeSendsTheRequestWithANewSubscriptionId() async throws {
         let script = GraphQLSubscriptionScript(end: .complete)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let subscriptionCount = 2
         for _ in 0..<subscriptionCount {
@@ -310,7 +310,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func subscribeGivesEachNextAndFinishesNormallyAtComplete() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent, secondEvent], end: .complete)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
 
@@ -326,7 +326,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func aNextOfAnotherSubscriptionIdDoesNotReachTheStream() async throws {
         let script = GraphQLSubscriptionScript(events: [secondEvent], foreignEvents: [firstEvent], end: .complete)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
 
@@ -337,7 +337,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func subscribeThrowsTheGraphQLErrorsOfAnErrorNotification() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent], end: .error(cursorExpiredErrors))
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
 
@@ -350,7 +350,7 @@ struct SAHGraphQLClientConnectionTests {
         let refusal = RequestError(code: .invalidParams, message: "the subscription id is in use")
         let script = GraphQLSubscriptionScript(refusal: refusal)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
 
         let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
 
@@ -361,7 +361,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func subscribeThrowsConnectionClosedWhenTheConnectionCloses() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent], end: .hold)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
         var iterator = subscribeToChanges(on: tunnel.client).makeAsyncIterator()
         let first = try await iterator.next()
         #expect(first != nil)
@@ -379,7 +379,7 @@ struct SAHGraphQLClientConnectionTests {
 
     @Test func subscribeOnAClosedConnectionThrowsConnectionClosed() async throws {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0) }
-        await tunnel.model.disconnect()
+        await tunnel.model.disconnectAtEnd()
 
         let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
 
@@ -391,7 +391,7 @@ struct SAHGraphQLClientConnectionTests {
     @Test func aStoppedIterationSendsUnsubscribeWithTheSubscriptionId() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent], end: .hold)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnect() }
+        defer { await tunnel.model.disconnectAtEnd() }
         let stream = subscribeToChanges(on: tunnel.client)
 
         // The caller reads one element, and then its task stops the

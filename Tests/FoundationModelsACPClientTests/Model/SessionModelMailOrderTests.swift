@@ -92,7 +92,7 @@ struct SessionModelMailOrderTests {
     /// answer, and the echo adds no second entry.
     @Test func aPromptLinksByTheMessageIdOfItsAnswerAndItsEchoAfterTheAnswerAddsNoEntry() async throws {
         let connected = try await MailOrderSession(messageIds: [firstMessageId])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let response = try await connected.session.prompt([textBlock("go")])
         #expect(response.messageId == firstMessageId)
@@ -123,7 +123,7 @@ struct SessionModelMailOrderTests {
     /// reason reach the model.
     @Test func workWithNoPromptOpenReachesTheModelAndItsIdleHasNoStopReason() async throws {
         let connected = try await MailOrderSession(messageIds: [firstMessageId])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.session.prompt([textBlock("go")])
         try await connected.agent.send([
             echo(firstMessageId, text: "go"),
@@ -167,7 +167,7 @@ struct SessionModelMailOrderTests {
     /// message links to its own echo.
     @Test func twoOpenPromptsEachLinkToTheirOwnEchoInEitherOrder() async throws {
         let connected = try await MailOrderSession(messageIds: [firstMessageId, secondMessageId])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         _ = try await connected.session.prompt([textBlock("first")])
         _ = try await connected.session.prompt([textBlock("second")])
@@ -199,7 +199,7 @@ struct SessionModelMailOrderTests {
     /// `idle` with the `cancelled` stop reason, when its model work ends.
     @Test func theIdleOfACancelComesLaterThanTheCancelAndTheSessionRunsUntilThen() async throws {
         let connected = try await MailOrderSession(messageIds: [firstMessageId])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.session.prompt([textBlock("go")])
         try await connected.agent.send([echo(firstMessageId, text: "go"), running, agentChunk(text: "part")])
         try await waitForObservation { connected.agentText == "part" } orFailWhen: { connected.session.isClosed }
@@ -229,7 +229,7 @@ struct SessionModelMailOrderTests {
     /// `$/cancel_request`, the session removes it.
     @Test func anElicitationThatTheAgentCancelsLeavesThePendingList() async throws {
         let connected = try await MailOrderSession(messageIds: [])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let call = connected.agent.startElicitation(
             ElicitationFixtures.formRequest(scope: .session(ElicitationFixtures.sessionScope)))

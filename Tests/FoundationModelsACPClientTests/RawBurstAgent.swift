@@ -54,7 +54,7 @@ final class RawBurstAgent: Sendable {
             let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))
             return (model, session, agentRun)
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             agentRun.cancel()
             throw error
         }

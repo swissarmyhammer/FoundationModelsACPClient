@@ -70,7 +70,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aFailureInTheHistoryOfAReplayIsNotARestoreFailure() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             try await connection.sessionUpdate(
                 UpdateSessionNotification(
@@ -88,7 +88,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aChildThatFailedToRestoreIsUnknownWithItsReason() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(child.restoreFailure == missingTool)
         #expect(child.workState == .unknown)
@@ -97,7 +97,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aHealthyChildHasNoRestoreFailure() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
 
@@ -106,7 +106,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aFailedChildAllowsNeitherCancelNorPrompt() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.cancelSession)) {
             try await child.cancel()
@@ -118,7 +118,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aFailedChildIsInChildrenDescendantsAndAncestors() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.agent.send(try failedSnapshot(nestedChild, reason: ancestorFailed), to: firstChild)
         let nested = try await waitForChild(nestedChild, under: connected.root)
 
@@ -130,7 +130,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aFailedChildKeepsItsIdOnASecondResume() async throws {
         let (connected, _) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         _ = try await connected.resume(replayFrom: SessionModelFixtures.replayFromStart)
 
@@ -142,7 +142,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aResumeThatKeepsTheChildrenStartsWithNoStaleReason() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { _ in }
         connected.agent.setAfterAnswer { _ in }
 
@@ -154,7 +154,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aLaterCurrentSnapshotWithAStateClearsTheRestoreFailure() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.agent.send(
             try snapshot(firstChild, state: .value(.running(RunningStateUpdate())), capabilities: .value(cancelCapabilities))
@@ -167,7 +167,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aDescendantOfAFailedChildIsAnnouncedAsUnknownWithItsOwnReason() async throws {
         let (connected, _) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.agent.send(try failedSnapshot(nestedChild, reason: ancestorFailed), to: firstChild)
         let nested = try await waitForChild(nestedChild, under: connected.root)
@@ -178,7 +178,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aFailedChildDoesNotNeedAttention() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(!child.needsAttention)
         #expect(!connected.root.needsAttention)
@@ -186,7 +186,7 @@ struct SubagentRestoreFailureTests {
 
     @Test func aChangeOfTheRestoreFailureFiresItsObservation() async throws {
         let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let fired = Mutex(false)
         withObservationTracking {
             _ = child.restoreFailure

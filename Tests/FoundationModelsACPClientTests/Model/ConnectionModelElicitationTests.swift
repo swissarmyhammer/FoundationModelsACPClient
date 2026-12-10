@@ -86,7 +86,7 @@ private struct LoginHarness {
     /// throws. A second call changes nothing.
     func close() async {
         loginGate.open()
-        await model.disconnect()
+        await model.disconnectAtEnd()
     }
 
     /// Initializes the model, starts a login through the model, and waits
@@ -601,7 +601,7 @@ struct ConnectionModelElicitationTests {
         defer { await harness.close() }
         let (login, _) = try await acceptRequestScopedURLElicitation(on: harness)
 
-        await harness.model.disconnect()
+        await harness.model.disconnectAtEnd()
 
         #expect(harness.model.awaitingURLCompletions.isEmpty)
         harness.loginGate.open()
@@ -703,7 +703,7 @@ struct ConnectionModelElicitationTests {
 
     @Test func aDisconnectByTheHostCancelsEachRequestScopedElicitation() async throws {
         try await expectACloseCancelsTheRequestScopedElicitation { harness in
-            await harness.model.disconnect()
+            await harness.model.disconnectAtEnd()
             // The call returns only after the close, so the state is final at once.
             #expect(harness.model.state == .disconnected)
         }

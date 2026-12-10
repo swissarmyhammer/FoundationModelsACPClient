@@ -509,7 +509,15 @@ public final class ConnectionModel {
         // subscriptions, also when a later connection replaced it in this
         // model.
         Task { [weak self] in
-            let reason = await opened.closed
+            // The wait throws only when this task is cancelled, and nothing
+            // cancels it. On a cancel the task records nothing:
+            // ``disconnect()`` or the next connection records the close.
+            let reason: ConnectionCloseReason
+            do {
+                reason = try await opened.closed
+            } catch {
+                return
+            }
             opening.didClose()
             self?.connectionDidClose(opened, because: reason)
         }
@@ -540,10 +548,15 @@ public final class ConnectionModel {
     /// With no open connection, the call returns at once and changes
     /// nothing. After this call, ``connect(over:logger:requestTimeLimit:bufferLimits:client:)``
     /// can make a new connection.
-    public func disconnect() async {
+    ///
+    /// - Throws: `CancellationError` when the calling task is cancelled
+    ///   before the close is complete. The close was sent: the watch of the
+    ///   connection records it when the connection gives its reason, so
+    ///   ``state`` changes after the call threw.
+    public func disconnect() async throws {
         guard let connection else { return }
         await connection.close()
-        let reason = await connection.closed
+        let reason = try await connection.closed
         connectionDidClose(connection, because: reason)
     }
 

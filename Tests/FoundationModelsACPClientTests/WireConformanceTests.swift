@@ -77,7 +77,7 @@ func everySessionUpdateCaseLandsInObservableStateOverTheWire() async throws {
     let connected = await ConnectedModel(model: ConnectionModel(coalescingCadence: .zero)) { agentSide in
         ScriptedStubAgent(connection: agentSide, session: testSession, script: fullScript())
     }
-    defer { await connected.model.disconnect() }
+    defer { await connected.model.disconnectAtEnd() }
     try await connected.initialize()
     let session = try await connected.model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))
 

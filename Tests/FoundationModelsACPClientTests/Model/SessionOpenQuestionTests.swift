@@ -366,7 +366,7 @@ struct SessionOpenQuestionTests {
     /// the agent.
     @Test func aQuestionBeforeTheResumeAnswerIsPendingOnTheSessionModel() async throws {
         let connected = try await OpenQuestionConnection(timing: .beforeTheResumeAnswer)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let resume = Task { try await connected.model.resumeSession(OpenQuestionConnection.resumeRequest) }
 
         try await connected.waitForTheQuestion()
@@ -392,7 +392,7 @@ struct SessionOpenQuestionTests {
     /// model of the session.
     @Test func aQuestionAtOnceAfterTheResumeAnswerIsPendingOnTheSessionModel() async throws {
         let connected = try await OpenQuestionConnection(timing: .afterTheResumeAnswer)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.resumeSession(OpenQuestionConnection.resumeRequest)
         try await connected.waitForTheQuestion()
@@ -418,7 +418,7 @@ struct SessionOpenQuestionTests {
     @Test func aQuestionInTheSameWriteAsTheNewSessionAnswerIsPendingOnTheSessionModel() async throws {
         let connected = try await RawOpenQuestionConnection(opening: .newSession, holdsTheRegister: false)
         defer { connected.agentRun.cancel() }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(RawOpenQuestionConnection.newSessionRequest)
 
@@ -438,7 +438,7 @@ struct SessionOpenQuestionTests {
     @Test func aQuestionThatReachesTheRouterBeforeTheNewSessionRegisterWaitsForIt() async throws {
         let connected = try await RawOpenQuestionConnection(opening: .newSession, holdsTheRegister: true)
         defer { connected.agentRun.cancel() }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(RawOpenQuestionConnection.newSessionRequest)
 
@@ -463,7 +463,7 @@ struct SessionOpenQuestionTests {
     @Test func aQuestionDirectlyAfterTheForkAnswerIsPendingOnTheForkModel() async throws {
         let connected = try await RawOpenQuestionConnection(opening: .forkSession, holdsTheRegister: true)
         defer { connected.agentRun.cancel() }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(RawOpenQuestionConnection.newSessionRequest)
 
         let fork = try await connected.model.forkSession(otherTestSession)
@@ -510,7 +510,7 @@ private struct RawOpenQuestionConnection {
         do {
             _ = try await model.initialize(makeInitializeRequest())
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             agentRun.cancel()
             throw error
         }

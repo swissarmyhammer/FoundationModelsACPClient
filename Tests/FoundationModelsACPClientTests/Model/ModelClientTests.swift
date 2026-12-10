@@ -92,7 +92,7 @@ struct ModelClientTests {
 
     @Test func aPermissionRequestForAnOpenSessionLandsInItsModelAndTheChoiceReachesTheAgent() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let session = routed.openTestSession()
         let request = SessionModelFixtures.permissionRequest()
 
@@ -117,7 +117,7 @@ struct ModelClientTests {
 
     @Test func aPermissionRequestForAnUnknownSessionAnswersCancelledWithOneWarning() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let request = RequestPermissionRequest(
             options: [SessionModelFixtures.allowOption],
             sessionId: unknownSession,
@@ -164,7 +164,7 @@ struct ModelClientTests {
 
     @Test func aSessionElicitationForAnOpenSessionLandsInItsModelAndTheAnswerReachesTheAgent() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let session = routed.openTestSession()
         let request = ElicitationFixtures.formRequest(scope: .session(ElicitationFixtures.sessionScope))
 
@@ -183,7 +183,7 @@ struct ModelClientTests {
 
     @Test func aSessionElicitationForAnUnknownSessionAnswersCancelWithOneWarning() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let scope = ElicitationSessionScope(sessionId: unknownSession)
 
         let response = try await routed.agentConnection.createElicitation(
@@ -196,7 +196,7 @@ struct ModelClientTests {
 
     @Test func aRequestScopedElicitationForARequestNotInFlightAnswersCancelWithOneWarning() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let session = routed.openTestSession()
 
         let response = try await routed.agentConnection.createElicitation(
@@ -211,7 +211,7 @@ struct ModelClientTests {
 
     @Test func anElicitationOfAnUnknownModeAnswersCancelWithOneWarning() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         _ = routed.openTestSession()
         let request = CreateElicitationRequest(
             message: ElicitationFixtures.formMessage,
@@ -228,7 +228,7 @@ struct ModelClientTests {
 
     @Test func aUrlElicitationCompleteClosesTheMatchingPendingElicitation() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let session = routed.openTestSession()
         let request = ElicitationFixtures.urlRequest(scope: .session(ElicitationFixtures.sessionScope))
         let call = try await routed.startElicitation(request, on: session)
@@ -244,7 +244,7 @@ struct ModelClientTests {
 
     @Test func anElicitationCompleteThatNoSessionHoldsLeavesEachPendingElicitation() async throws {
         let routed = await RoutedModel()
-        defer { await routed.model.disconnect() }
+        defer { await routed.model.disconnectAtEnd() }
         let session = routed.openTestSession()
         let request = ElicitationFixtures.urlRequest(scope: .session(ElicitationFixtures.sessionScope))
         let call = try await routed.startElicitation(request, on: session)

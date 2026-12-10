@@ -89,7 +89,7 @@ struct SubagentTreeTests {
 
     @Test func aSubagentUpdateMakesAChildThatKnowsItsParent() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
@@ -99,7 +99,7 @@ struct SubagentTreeTests {
 
     @Test func childrenAreInAnnounceOrder() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.announce(SubagentUpdate(sessionId: secondChild))
         try await connected.announce(SubagentUpdate(sessionId: firstChild))
@@ -109,7 +109,7 @@ struct SubagentTreeTests {
 
     @Test func aChildOfAChildWorksByTheSameRule() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
         let nested = try await connected.announce(SubagentUpdate(sessionId: grandChild), in: firstChild)
@@ -121,7 +121,7 @@ struct SubagentTreeTests {
 
     @Test func aRepeatedAnnouncementKeepsTheSameChildObject() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild, title: .value("one")))
 
         try await connected.agent.send(.subagentUpdate(SubagentUpdate(sessionId: firstChild, title: .value("two"))))
@@ -135,7 +135,7 @@ struct SubagentTreeTests {
 
     @Test func aValueReplacesAndAnOmittedFieldStaysAndNullClears() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             SubagentUpdate(sessionId: firstChild, description: .value("reads"), title: .value("Reader"))
         )
@@ -151,7 +151,7 @@ struct SubagentTreeTests {
 
     @Test func theCwdAndTheAdditionalDirectoriesFollowThePatchRules() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let work = AbsolutePath(rawValue: "/work")
         let extra = AbsolutePath(rawValue: "/extra")
 
@@ -165,7 +165,7 @@ struct SubagentTreeTests {
 
     @Test func capabilitiesReplaceAsAWhole() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let cancelOnly = SubagentSessionCapabilities(cancel: SessionCancelCapabilities())
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild, capabilities: .value(cancelOnly)))
         #expect(child.capabilities == cancelOnly)
@@ -184,7 +184,7 @@ struct SubagentTreeTests {
 
     @Test func aChildHasUnknownWorkStateUntilItReportsOne() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
@@ -193,7 +193,7 @@ struct SubagentTreeTests {
 
     @Test func theWorkStateFollowsTheStateUpdatesOfTheChild() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         try await connected.agent.send(.stateUpdate(.running(RunningStateUpdate())), to: firstChild)
@@ -204,7 +204,7 @@ struct SubagentTreeTests {
 
     @Test func theStateOfASubagentUpdateSetsTheWorkState() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let child = try await connected.announce(
             SubagentUpdate(sessionId: firstChild, state: .value(.running(RunningStateUpdate())))
@@ -215,7 +215,7 @@ struct SubagentTreeTests {
 
     @Test func anAnnouncementThatOmitsTheStateDoesNotOverwriteALaterOwnState() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             SubagentUpdate(sessionId: firstChild, state: .value(.running(RunningStateUpdate())))
         )
@@ -229,7 +229,7 @@ struct SubagentTreeTests {
 
     @Test func aLaterAnnouncementWithANewStateReplacesTheOwnStateOfTheChild() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             SubagentUpdate(sessionId: firstChild, state: .value(.running(RunningStateUpdate())))
         )
@@ -245,7 +245,7 @@ struct SubagentTreeTests {
 
     @Test func anUpdateWithTheChildIdReachesOnlyTheChild() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         try await connected.agent.send(agentChunk(text: "from the child"), to: firstChild)
@@ -256,7 +256,7 @@ struct SubagentTreeTests {
 
     @Test func anUpdateOfAnUnannouncedChildChangesNoModel() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.agent.send(agentChunk(text: "lost"), to: secondChild)
         // A later update of the root proves that the earlier update went by.
@@ -269,7 +269,7 @@ struct SubagentTreeTests {
 
     @Test func aSessionMessageGoesToTheTranscriptOfTheOuterSession() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let message = SessionMessage(
             messageId: MessageId(rawValue: "m-1"),
             content: .value([textBlock("hello child")]),
@@ -289,7 +289,7 @@ struct SubagentTreeTests {
 
     @Test func cancelOnAChildSendsSessionCancelWithTheChildId() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             SubagentUpdate(
                 sessionId: firstChild,
@@ -312,7 +312,7 @@ struct SubagentTreeTests {
 extension SubagentTreeTests {
     @Test func aPermissionRequestWithTheChildIdStaysWithTheChild() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
         let request = RequestPermissionRequest(
             options: [PermissionOption(kind: .allowOnce, name: "Allow", optionId: PermissionOptionId(rawValue: "allow"))],
@@ -330,7 +330,7 @@ extension SubagentTreeTests {
 
     @Test func anElicitationWithTheChildIdStaysWithTheChild() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
         let request = ElicitationFixtures.formRequest(scope: .session(ElicitationSessionScope(sessionId: firstChild)))
 
@@ -345,7 +345,7 @@ extension SubagentTreeTests {
 
     @Test func promptOnAChildThrowsWithoutSending() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.prompt)) {
@@ -355,7 +355,7 @@ extension SubagentTreeTests {
 
     @Test func cancelOnAChildWithNoCancelCapabilityThrowsWithoutSending() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.cancelSession)) {
@@ -365,7 +365,7 @@ extension SubagentTreeTests {
 
     @Test func setConfigOptionOnAChildThrowsWithoutSending() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
         let request = SetSessionConfigOptionRequest(
             configId: SessionConfigId(rawValue: "mode"),
@@ -380,7 +380,7 @@ extension SubagentTreeTests {
 
     @Test func closeOnAChildThrowsWithoutSending() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.closeSession)) {
@@ -390,7 +390,7 @@ extension SubagentTreeTests {
 
     @Test func trashOfAChildThrowsWithoutSending() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.trashSession)) {
@@ -400,7 +400,7 @@ extension SubagentTreeTests {
 
     @Test func slashCommandsOfAChildAreNotOffered() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
         let command = AvailableCommand.command(Command(description: "Makes a plan", name: "plan"))
 
@@ -419,7 +419,7 @@ extension SubagentTreeTests {
 
     @Test func closingAParentRemovesItsChildrenAtEachLevel() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
         let nested = try await connected.announce(SubagentUpdate(sessionId: grandChild), in: firstChild)
 
@@ -446,7 +446,7 @@ extension SubagentTreeTests {
             )
         }
         try await connected.initialize()
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
         let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))
         try await connected.agentConnection.sessionUpdate(
             UpdateSessionNotification(
@@ -465,7 +465,7 @@ extension SubagentTreeTests {
 
     @Test func aNewChildFiresTheObservationOfChildren() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let fired = await observationFiresAsync(reading: { _ = connected.root.children }, during: {
             _ = try? await connected.announce(SubagentUpdate(sessionId: firstChild))
@@ -476,7 +476,7 @@ extension SubagentTreeTests {
 
     @Test func aChangeOfTheWorkStateFiresItsObservation() async throws {
         let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
 
         let fired = await observationFiresAsync(reading: { _ = child.workState }, during: {

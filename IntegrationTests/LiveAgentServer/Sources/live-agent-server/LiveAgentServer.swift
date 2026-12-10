@@ -100,7 +100,12 @@ enum LiveAgentServer {
         ) { connection in
             agent.bind(connection: connection)
         }
-        _ = await connection.closed
+        // The wait throws only when this task is cancelled, and nothing
+        // cancels the main task. On a cancel the server stops serving and
+        // goes on to its teardown.
+        do {
+            _ = try await connection.closed
+        } catch {}
         await agent.waitForConnectionTeardown()
     }
 

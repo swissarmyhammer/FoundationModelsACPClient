@@ -175,7 +175,7 @@ func connectedModel(over transport: any ACPTransport, clientName: String) async 
     do {
         _ = try await model.initialize(.integrationTest(clientName: clientName))
     } catch {
-        await model.disconnect()
+        await model.disconnectAtEnd()
         throw error
     }
     return model

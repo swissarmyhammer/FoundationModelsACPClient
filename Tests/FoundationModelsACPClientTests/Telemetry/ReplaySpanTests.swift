@@ -119,7 +119,7 @@ struct ReplaySpanTests {
     @Test func aResumeFromTheStartGivesOneInternalReplaySpanWithTheUpdateCount() async throws {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let connected = try await ReplaySpanFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             _ = try await connected.model.resumeSession(
                 ReplaySpanFixtures.resumeRequest(replayFrom: SessionModelFixtures.replayFromStart)
@@ -146,7 +146,7 @@ struct ReplaySpanTests {
     @Test func theResumeRequestSpanIsAChildOfTheReplaySpan() async throws {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let connected = try await ReplaySpanFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             _ = try await connected.model.resumeSession(
                 ReplaySpanFixtures.resumeRequest(replayFrom: SessionModelFixtures.replayFromStart)
@@ -165,7 +165,7 @@ struct ReplaySpanTests {
     @Test func aResumeWithNoCursorGivesTheNoneValueAndACountOfZero() async throws {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let connected = try await ReplaySpanFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             _ = try await connected.model.resumeSession(ReplaySpanFixtures.resumeRequest(replayFrom: nil))
 
@@ -186,7 +186,7 @@ struct ReplaySpanTests {
     @Test func aCursorOfAnUnknownTypeGivesTheOtherValue() async throws {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let connected = try await ReplaySpanFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             _ = try await connected.model.resumeSession(
                 ReplaySpanFixtures.resumeRequest(replayFrom: ReplaySpanFixtures.replayFromUnknownCursor)
@@ -207,7 +207,7 @@ struct ReplaySpanTests {
         let refusal = ReplaySpanFixtures.resumeRefusal
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent + [refusal.message]) { context in
             let connected = try await ReplaySpanFixtures.connect(resumeSessionError: refusal)
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             await #expect(throws: refusal) {
                 try await connected.model.resumeSession(
@@ -232,7 +232,7 @@ struct ReplaySpanTests {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let answerGate = UpdateGate()
             let connected = try await ReplaySpanFixtures.connect(resumeSessionGate: answerGate)
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let session = try await connected.model.newSession(NewSessionRequest(cwd: ReplaySpanFixtures.workingDirectory))
             let (subscription, continuation) = SessionModelFixtures.handMadeSubscription()
             session.attach(subscription)
@@ -265,7 +265,7 @@ struct ReplaySpanTests {
     @Test func twoResumesOfOneSessionGiveTwoReplaySpansWithTheirOwnCounts() async throws {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let connected = try await ReplaySpanFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let request = ReplaySpanFixtures.resumeRequest(replayFrom: SessionModelFixtures.replayFromStart)
 
             for _ in 0..<ReplaySpanFixtures.twoResumes {
@@ -285,7 +285,7 @@ struct ReplaySpanTests {
     @Test func liveUpdatesAfterTheReplayDoNotChangeTheCount() async throws {
         try await TelemetryCapture.run(forbidding: ReplaySpanFixtures.forbiddenContent) { context in
             let connected = try await ReplaySpanFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let session = try await connected.model.resumeSession(
                 ReplaySpanFixtures.resumeRequest(replayFrom: SessionModelFixtures.replayFromStart)
             )

@@ -52,7 +52,7 @@ private struct TracedRun {
     /// Ends the agent process and closes the connection.
     func cleanUp() async {
         process.shutdown()
-        await connected.model.disconnect()
+        await connected.model.disconnectAtEnd()
     }
 
     /// Checks the recorded trace against the wire rules. The issue of a
@@ -412,7 +412,7 @@ struct AgentNestedScenarioTests {
         // The cleanup is idempotent: it covers a throw before the manual end.
         defer { await first.cleanUp() }
         first.process.shutdown()
-        await first.connected.model.disconnect()
+        await first.connected.model.disconnectAtEnd()
 
         // The definition of the child is gone when the agent starts again.
         try FileManager.default.removeItem(
@@ -448,7 +448,7 @@ struct AgentNestedScenarioTests {
         let pid = try #require(first.process.processIdentifier)
         kill(pid, SIGTERM)
         _ = try await first.process.waitForExit()
-        await first.connected.model.disconnect()
+        await first.connected.model.disconnectAtEnd()
         first.expectValidTrace()
 
         let (second, session) = try await resumeInNewProcess(run, rootId: rootId)

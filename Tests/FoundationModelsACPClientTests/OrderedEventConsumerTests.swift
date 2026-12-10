@@ -53,7 +53,7 @@ struct OrderedEventConsumerTests {
 
     @Test func aRequestForTheGrandchildAfterTheResponseIsPending() async throws {
         let connected = try await resumeWithChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let grandchild = try await waitForChild(nestedGrandchild, under: connected.root)
 
         try await waitForObservation { grandchild.pendingRequestCount == 1 } orFailWhen: { connected.root.isClosed }
@@ -63,7 +63,7 @@ struct OrderedEventConsumerTests {
 
     @Test func aRequestWaitsForTheEventsThatCameBeforeIt() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let gate = UpdateGate()
         // The consumer stops at the announcement of the grandchild, which is
         // in the stream of the child. The response and the request of the
@@ -106,7 +106,7 @@ struct OrderedEventConsumerTests {
 
     @Test func aCancelledRequestStopsWaitingForEvents() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let waiting = Mutex(false)
         connected.model.didStartWaitingForEvents = {
             waiting.withLock { $0 = true }
@@ -126,7 +126,7 @@ struct OrderedEventConsumerTests {
 
     @Test func aGrandchildOfTheReplayIsUnconfirmedAfterTheResponse() async throws {
         let connected = try await resumeWithChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let grandchild = try await waitForChild(nestedGrandchild, under: connected.root)
 
         #expect(!grandchild.isWorkStateConfirmed)
@@ -136,7 +136,7 @@ struct OrderedEventConsumerTests {
 
     @Test func theResponseEndsTheReplayOfEveryModel() async throws {
         let connected = try await resumeWithChain()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await waitForChild(firstChild, under: connected.root)
         let grandchild = try await waitForChild(nestedGrandchild, under: connected.root)
 
@@ -152,7 +152,7 @@ extension OrderedEventConsumerTests {
     @Test func theOldestSessionWithNoModelLeavesFirstWhenTheTableIsFull() async throws {
         let limits = SessionUpdateBufferLimits(maximumUpdatesPerSession: 8, maximumSessions: 2)
         let connected = try await ResumeConnection.make(bufferLimits: limits)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let oldest = SessionId(rawValue: "unknown-a")
         let middle = SessionId(rawValue: "unknown-b")
         let newest = SessionId(rawValue: "unknown-c")
@@ -181,7 +181,7 @@ extension OrderedEventConsumerTests {
     /// before its default became no limit: 64 sessions and 1024 updates.
     @Test func theDefaultLimitsDiscardNoEventOfASessionWithNoModel() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let oldest = SessionId(rawValue: "unknown-oldest")
         let updateCount = 1025
         for index in 0..<updateCount {

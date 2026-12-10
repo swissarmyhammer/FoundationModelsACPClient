@@ -210,7 +210,7 @@ private enum ExtensionFixtures {
 struct ClientModelExtensionTests {
     @Test func aNotificationOfTheAgentChangesTheObservableConnectionState() async throws {
         let connected = await ExtensionFixtures.connectWithEcho()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let state = try await ExtensionFixtures.notify(on: connected, "one")
 
@@ -219,7 +219,7 @@ struct ClientModelExtensionTests {
 
     @Test func theExtensionServesARequestOfTheAgent() async throws {
         let connected = await ExtensionFixtures.connectWithEcho()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let result = try await ExtensionFixtures.echo(on: connected, "ping")
 
@@ -228,7 +228,7 @@ struct ClientModelExtensionTests {
 
     @Test func didInitializeGetsTheInitializeResponse() async throws {
         let connected = await ExtensionFixtures.connectWithEcho()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -239,7 +239,7 @@ struct ClientModelExtensionTests {
         let connected = await ExtensionFixtures.connectWithEcho()
         let state = try #require(connected.model.extensionState(EchoExtension.self))
 
-        await connected.model.disconnect()
+        await connected.model.disconnectAtEnd()
 
         #expect(state.closeCount == 1)
     }
@@ -260,7 +260,7 @@ struct ClientModelExtensionTests {
         let state = try #require(model.extensionState(EchoExtension.self))
 
         let second = await ExtensionFixtures.connect(model)
-        defer { await second.model.disconnect() }
+        defer { await second.model.disconnectAtEnd() }
         await first.agentConnection.close()
 
         try await waitUntil { state.closeCount == 1 } orFailWhen: { second.isConnectionClosed }
@@ -269,7 +269,7 @@ struct ClientModelExtensionTests {
     @Test func addExtensionWhileConnectedLogsOneDiagnostic() async throws {
         let logLines = ThreadSafeBuffer<String>()
         let connected = await ExtensionFixtures.connect(ConnectionModel(logger: ACPLogger { logLines.append($0) }))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         connected.model.addExtension(EchoExtension())
 
@@ -278,7 +278,7 @@ struct ClientModelExtensionTests {
 
     @Test func addExtensionWhileConnectedDoesNotServeTheOpenConnection() async throws {
         let connected = await ExtensionFixtures.connect(ConnectionModel())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         connected.model.addExtension(EchoExtension())
 
@@ -291,10 +291,10 @@ struct ClientModelExtensionTests {
         let model = ConnectionModel()
         let first = await ExtensionFixtures.connect(model)
         model.addExtension(EchoExtension())
-        await first.model.disconnect()
+        await first.model.disconnectAtEnd()
 
         let second = await ExtensionFixtures.connect(model)
-        defer { await second.model.disconnect() }
+        defer { await second.model.disconnectAtEnd() }
 
         #expect(try await ExtensionFixtures.echo(on: second, "ping") == TestNote(text: "ping"))
     }
@@ -311,10 +311,10 @@ struct ClientModelExtensionTests {
         model.addExtension(EchoExtension())
         let first = await ExtensionFixtures.connect(model)
         let firstState = try #require(model.extensionState(EchoExtension.self))
-        await first.model.disconnect()
+        await first.model.disconnectAtEnd()
 
         let second = await ExtensionFixtures.connect(model)
-        defer { await second.model.disconnect() }
+        defer { await second.model.disconnectAtEnd() }
 
         let secondState = try #require(model.extensionState(EchoExtension.self))
         #expect(secondState !== firstState)
@@ -324,7 +324,7 @@ struct ClientModelExtensionTests {
         let model = ConnectionModel()
         model.addExtension(EchoExtension())
         let connected = await ExtensionFixtures.connect(model) { ExtensionForwardingClient(router: $0) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let state = try await ExtensionFixtures.notify(on: connected, "wrapped")
 
@@ -336,7 +336,7 @@ struct ClientModelExtensionTests {
         model.addExtension(EchoExtension())
         model.addExtension(ShoutExtension())
         let connected = await ExtensionFixtures.connect(model)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(try await ExtensionFixtures.echo(on: connected, "ping") == TestNote(text: "PING"))
     }
@@ -348,7 +348,7 @@ struct ClientModelExtensionTests {
         model.addExtension(ShoutExtension())
 
         let connected = await ExtensionFixtures.connect(model)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(ExtensionFixtures.count(of: "\"\(echoMethod)\" is registered again", in: logLines) == 1)
     }
@@ -358,14 +358,14 @@ struct ClientModelExtensionTests {
         model.addExtension(EchoExtension(suffix: "-a"))
         model.addExtension(EchoExtension(suffix: "-b"))
         let connected = await ExtensionFixtures.connect(model)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(try await ExtensionFixtures.echo(on: connected, "ping") == TestNote(text: "ping-b"))
     }
 
     @Test func aHostExtensionAndTheSAHExtensionBothServeTheirNotificationsOnOneConnection() async throws {
         let connected = await ExtensionFixtures.connectWithEcho()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let sahState = try #require(connected.model.extensionState(SAHGraphQLExtension.self))
         let id = SAH.GraphQL.SubscriptionId(rawValue: "subscription-1")
         let (stream, continuation) = AsyncThrowingStream<JSONValue, any Error>.makeStream()
@@ -718,14 +718,14 @@ extension ClientModelExtensionTests {
 
         @Test func theRootSessionGetsASessionStateForItsSession() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             #expect(try SessionExtensionFixtures.status(of: connected.root).sessionId == testSession)
         }
 
         @Test func aChildSessionGetsASessionStateForItsSession() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
 
@@ -734,7 +734,7 @@ extension ClientModelExtensionTests {
 
         @Test func aChildSessionDoesNotShareTheStateOfItsParent() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
 
@@ -744,7 +744,7 @@ extension ClientModelExtensionTests {
 
         @Test func aTakenUpdateOfTheAgentChangesTheSessionState() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             let state = try await SessionExtensionFixtures.sendStatus(on: connected, "busy")
 
@@ -753,14 +753,14 @@ extension ClientModelExtensionTests {
 
         @Test func didStartSessionGetsTheServersOfSessionNew() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             #expect(try SessionExtensionFixtures.status(of: connected.root).startedServerLists == [nil])
         }
 
         @Test func didStartSessionGetsTheServersOfSessionResume() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
 
             _ = try await connected.resume(replayFrom: nil)
 
@@ -769,7 +769,7 @@ extension ClientModelExtensionTests {
 
         @Test func aNotificationHandlerFindsTheSessionStateOfItsSession() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let state = try SessionExtensionFixtures.status(of: connected.root)
 
             try await connected.connected.agentConnection.sendExtensionNotification(
@@ -782,7 +782,7 @@ extension ClientModelExtensionTests {
 
         @Test func aReplayWithHistoryMakesANewSessionState() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let before = try await SessionExtensionFixtures.sendStatus(on: connected, "before")
 
             _ = try await connected.resume(replayFrom: SessionModelFixtures.replayFromStart)
@@ -792,7 +792,7 @@ extension ClientModelExtensionTests {
 
         @Test func aResumeWithNoHistoryKeepsTheSessionState() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let before = try SessionExtensionFixtures.status(of: connected.root)
 
             _ = try await connected.resume(replayFrom: nil)
@@ -802,7 +802,7 @@ extension ClientModelExtensionTests {
 
         @Test func aFailedReplayGivesBackTheEarlierSessionState() async throws {
             let connected = try await SessionExtensionFixtures.connect()
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let before = try await SessionExtensionFixtures.sendStatus(on: connected, "before")
             connected.agent.setReplay { connection in
                 let update = SessionExtensionFixtures.update(text: "replayed")
@@ -829,7 +829,7 @@ extension ClientModelExtensionTests {
 
         @Test func aHostExtensionOfTheConnectionDoesNotGetAnUpdateThatABuiltInExtensionTook() async throws {
             let connected = try await ResumeConnection.make(extensions: [RecordingExtension()])
-            defer { await connected.model.disconnect() }
+            defer { await connected.model.disconnectAtEnd() }
             let root = connected.root
 
             try await connected.agent.send(SessionExtensionFixtures.configServerStatus)

@@ -63,7 +63,7 @@ struct PendingElicitationWhoAsksTests {
             + elicitationFrame(id: "e-2", meta: nil)
         let (model, session, agentRun) = try await RawBurstAgent.connect(burst: burst)
         defer {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             agentRun.cancel()
         }
 

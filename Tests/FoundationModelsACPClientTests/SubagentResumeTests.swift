@@ -192,7 +192,7 @@ struct SubagentResumeTests {
 
     @Test func aChildMadeDuringAReplayIsReplayingUntilTheResponse() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let gate = UpdateGate()
         connected.agent.setGate(gate)
         connected.agent.setReplay { connection in
@@ -212,7 +212,7 @@ struct SubagentResumeTests {
 
     @Test func aSnapshotBeforeTheResponseIsHistoryAndAuthorizesNothing() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let gate = UpdateGate()
         connected.agent.setGate(gate)
         connected.agent.setReplay { connection in
@@ -237,7 +237,7 @@ struct SubagentResumeTests {
 
     @Test func replayedHistoryRaisesNoNeedsAttention() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = try snapshot(firstChild, state: .value(.requiresAction(RequiresActionStateUpdate())))
             try await connection.sessionUpdate(UpdateSessionNotification(sessionId: testSession, update: update))
@@ -255,7 +255,7 @@ struct SubagentResumeTests {
 
     @Test func aChildIsUnconfirmedAfterTheResponseUntilItsFirstCurrentSnapshot() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = try snapshot(firstChild, state: .value(.running(RunningStateUpdate())))
             try await connection.sessionUpdate(UpdateSessionNotification(sessionId: testSession, update: update))
@@ -273,7 +273,7 @@ struct SubagentResumeTests {
 
     @Test func theFirstCurrentSnapshotConfirmsTheChildWithTheNewCapabilities() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = try snapshot(firstChild)
             try await connection.sessionUpdate(UpdateSessionNotification(sessionId: testSession, update: update))
@@ -292,7 +292,7 @@ struct SubagentResumeTests {
 
     @Test func aCurrentSnapshotThatOmitsTheStateDoesNotShowTheHistoryState() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = try snapshot(
                 firstChild,
@@ -313,7 +313,7 @@ struct SubagentResumeTests {
 
     @Test func aCurrentSnapshotWithNoTitleKeepsTheTitleOfTheReplay() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = SessionUpdate.subagentUpdate(
                 SubagentUpdate(sessionId: firstChild, title: .value("Reviewer"))
@@ -332,7 +332,7 @@ struct SubagentResumeTests {
 
     @Test func aSnapshotBeforeTheResponseOfAResumeWithNoReplayIsCurrent() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = try snapshot(
                 firstChild,
@@ -381,7 +381,7 @@ struct SubagentResumeTests {
 
     @Test func aFailedResumeOfAnOpenSessionRestoresTheTranscriptAndTheChildren() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.agent.send(agentChunk(text: "before", message: "root-before"))
         let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
         try await waitForObservation { !connected.root.transcript.isEmpty } orFailWhen: { connected.root.isClosed }
@@ -407,7 +407,7 @@ struct SubagentResumeTests {
 
     @Test func aLiveStateUpdateOfTheChildDoesNotConfirmIt() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         connected.agent.setReplay { connection in
             let update = try snapshot(firstChild)
             try await connection.sessionUpdate(UpdateSessionNotification(sessionId: testSession, update: update))
@@ -424,7 +424,7 @@ struct SubagentResumeTests {
 
     @Test func aLiveChildIsConfirmedByItsFirstAnnouncement() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let child = try await connected.announce(
             try snapshot(firstChild, state: .value(.running(RunningStateUpdate()))),
@@ -438,7 +438,7 @@ struct SubagentResumeTests {
 
     @Test func aResumeWithNoReplayFromKeepsTheChildModelsAndInvalidatesTheirState() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             try snapshot(firstChild, state: .value(.running(RunningStateUpdate())), capabilities: .value(cancelCapabilities)),
             child: firstChild
@@ -455,7 +455,7 @@ struct SubagentResumeTests {
 
     @Test func aResumeWithNoReplayFromConfirmsAChildAtItsCurrentSnapshot() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
         connected.agent.setReplay { connection in
             let update = try snapshot(firstChild, state: .value(.idle(IdleStateUpdate())), capabilities: .value(cancelCapabilities))
@@ -472,7 +472,7 @@ struct SubagentResumeTests {
 
     @Test func aResumeWithReplayClosesTheOldChildModelsAndRebuildsFromTheAnnouncements() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let gone = try await connected.announce(try snapshot(firstChild), child: firstChild)
         let kept = try await connected.announce(try snapshot(secondChild), child: secondChild)
         connected.agent.setReplay { connection in
@@ -492,7 +492,7 @@ struct SubagentResumeTests {
 
     @Test func aChildIsRemovedWhenItsLinkedToolCallFinishes() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         try await connected.agent.send(toolCallStatus(id: agentsCall.rawValue, .inProgress))
 
@@ -508,7 +508,7 @@ struct SubagentResumeTests {
     /// child, so the same update must take the call out of the list.
     @Test func theFinalStatusThatClosesAChildRemovesItsCallFromTheBackgroundList() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         try await connected.agent.send(toolCallStatus(id: agentsCall.rawValue, .inProgress))
         let listed: [BackgroundWork] = [.toolCall(BackgroundToolCall(toolCallId: agentsCall))]
@@ -523,7 +523,7 @@ struct SubagentResumeTests {
 
     @Test func theToolCallEntryForgetsAChildThatWasRemoved() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         let link = try SAH.AgentRun(sessionId: firstChild).inject(into: nil)
         try await connected.agent.send(
@@ -541,7 +541,7 @@ struct SubagentResumeTests {
 
     @Test func aLaterAnnouncementThatNamesAFinishedToolCallRemovesTheChild() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
         try await connected.agent.send(toolCallStatus(id: agentsCall.rawValue, .completed))
 
@@ -553,7 +553,7 @@ struct SubagentResumeTests {
 
     @Test func aChildWithNoLinkIsKeptWhenAToolCallFinishes() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild), child: firstChild)
 
         try await connected.agent.send(toolCallStatus(id: agentsCall.rawValue, .completed))
@@ -566,7 +566,7 @@ struct SubagentResumeTests {
 
     @Test func noChildTrafficIsAppliedAfterTheRemoval() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         try await connected.agent.send(toolCallStatus(id: agentsCall.rawValue, .failed))
         try await waitForObservation { child.isClosed } orFailWhen: { connected.root.isClosed }
@@ -580,7 +580,7 @@ struct SubagentResumeTests {
 
     @Test func theToolCallEntryNamesItsChildSession() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         let link = try SAH.AgentRun(sessionId: firstChild).inject(into: nil)
 
@@ -597,7 +597,7 @@ struct SubagentResumeTests {
 
     @Test func aRemovalFiresTheObservationOfIsClosed() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(try snapshot(firstChild, toolCall: agentsCall), child: firstChild)
         let fired = Mutex(false)
         withObservationTracking {
@@ -616,7 +616,7 @@ struct SubagentResumeTests {
 
     @Test func aFailedRootReplayEndsTheReplayOfEachChildAndDropsThem() async throws {
         let connected = try await ResumeConnection.make()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let gate = UpdateGate()
         connected.agent.setGate(gate)
         connected.agent.setReplay { connection in

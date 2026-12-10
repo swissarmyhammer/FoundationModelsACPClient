@@ -60,8 +60,9 @@ let model = await InProcessAgent.makeConnection(requestTimeLimit: .noLimit) { co
 }
 ```
 
-`model.disconnect()` ends the input of the agent side, as it ends an agent
-process. When the agent closes its side first, the state of the model becomes
+`try await model.disconnect()` ends the input of the agent side, as it ends an
+agent process. It throws only `CancellationError`, when the calling task is
+cancelled before the close is complete. When the agent closes its side first, the state of the model becomes
 `.disconnected`.
 
 ## Sub-agent sessions

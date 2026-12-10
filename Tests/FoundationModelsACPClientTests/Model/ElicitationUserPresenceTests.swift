@@ -112,7 +112,7 @@ struct ElicitationUserPresenceTests {
     @Test func aHeadlessClientCancelsASessionElicitationAtOnceWithTheNoUserReason() async throws {
         let harness = PresenceHarness()
         let agent = await harness.connect()
-        defer { await harness.model.disconnect() }
+        defer { await harness.model.disconnectAtEnd() }
         try await harness.initialize(ACPClient.capabilities(for: .headless))
         let session = harness.openTestSession()
 
@@ -130,7 +130,7 @@ struct ElicitationUserPresenceTests {
     @Test func aHeadlessClientCancelsARequestScopedElicitationAtOnceWithTheNoUserReason() async throws {
         let harness = PresenceHarness()
         let agent = await harness.connect()
-        defer { await harness.model.disconnect() }
+        defer { await harness.model.disconnectAtEnd() }
         try await harness.initialize(ACPClient.capabilities(for: .headless))
 
         let response = try await agent.createElicitation(
@@ -148,7 +148,7 @@ struct ElicitationUserPresenceTests {
     @Test func aClientWithTheFormModeOnlyCancelsAUrlElicitationAndRoutesAFormElicitation() async throws {
         let harness = PresenceHarness()
         let agent = await harness.connect()
-        defer { await harness.model.disconnect() }
+        defer { await harness.model.disconnectAtEnd() }
         try await harness.initialize(formOnly)
         let session = harness.openTestSession()
 
@@ -178,7 +178,7 @@ struct ElicitationUserPresenceTests {
     @Test func anInteractiveClientRoutesTheElicitationToTheUser() async throws {
         let harness = PresenceHarness()
         let agent = await harness.connect()
-        defer { await harness.model.disconnect() }
+        defer { await harness.model.disconnectAtEnd() }
         try await harness.initialize(ACPClient.capabilities(for: .interactive))
         let session = harness.openTestSession()
         let content: JSONValue = .object(["name": .string("orion")])
@@ -202,7 +202,7 @@ struct ElicitationUserPresenceTests {
     @Test func aNewConnectionForgetsTheHeadlessInitialize() async throws {
         let harness = PresenceHarness()
         _ = await harness.connect()
-        defer { await harness.model.disconnect() }
+        defer { await harness.model.disconnectAtEnd() }
         try await harness.initialize(ACPClient.capabilities(for: .headless))
 
         // The second connection sends no `initialize`, so the model refuses

@@ -431,7 +431,7 @@ struct ConnectionModelSessionTests {
 
     @Test func newSessionRegistersAnOpenModelForTheSessionOfTheAnswer() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -444,7 +444,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             newSessionScript: SessionFactoryFixtures.twoMessages
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -462,7 +462,7 @@ struct ConnectionModelSessionTests {
             bufferLimits: SessionFactoryFixtures.oneUpdateBuffer,
             newSessionScript: SessionFactoryFixtures.twoMessages
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -474,7 +474,7 @@ struct ConnectionModelSessionTests {
             bufferLimits: SessionFactoryFixtures.oneUpdateBuffer,
             newSessionScript: SessionFactoryFixtures.twoMessages
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         // The gate holds the consumer at the first update of the session, so
         // the answer reaches `newSession` before the consumer applied the
         // updates that came before it.
@@ -505,7 +505,7 @@ struct ConnectionModelSessionTests {
 
     @Test func anAnswerWithNoCommandListLeavesTheCommandsUnknown() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -516,7 +516,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             newSessionCommands: SessionFactoryFixtures.commands
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -529,7 +529,7 @@ struct ConnectionModelSessionTests {
             logger: ACPLogger { messages.append($0) },
             newSessionCommands: SessionFactoryFixtures.commands + SessionFactoryFixtures.commands
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -549,7 +549,7 @@ struct ConnectionModelSessionTests {
     @Test func aConnectionThatClosesAfterTheNewSessionAnswerRegistersNoSession() async throws {
         let answerGate = UpdateGate()
         let connected = try await SessionFactoryFixtures.connect(newSessionGate: answerGate)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let requestEvents = try #require(connected.model.connection).subscribeToOutgoingRequests()
         let executor = HoldableTaskExecutor()
         let creating = HeldRequest.run(on: executor) { [model = connected.model] in
@@ -584,7 +584,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
 
@@ -600,7 +600,7 @@ struct ConnectionModelSessionTests {
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay,
             resumeSessionGate: answerGate
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let resuming = Task { [model = connected.model] in
             try await model.resumeSession(SessionFactoryFixtures.resumeRequest)
@@ -625,7 +625,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let first = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
 
         let second = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
@@ -638,7 +638,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             resumeSessionScript: SessionFactoryFixtures.manyReplayedMessages
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
 
@@ -652,7 +652,7 @@ struct ConnectionModelSessionTests {
             newSessionScript: SessionFactoryFixtures.twoMessages,
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         try #require(session.hasMissedUpdates)
 
@@ -667,7 +667,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             resumeSessionCommands: SessionFactoryFixtures.commands
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
 
@@ -678,7 +678,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             resumeSessionError: SessionFactoryFixtures.resumeRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SessionFactoryFixtures.resumeRefusal) {
             try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
@@ -691,7 +691,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             resumeSessionError: SessionFactoryFixtures.resumeRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         await #expect(throws: SessionFactoryFixtures.resumeRefusal) {
@@ -706,7 +706,7 @@ struct ConnectionModelSessionTests {
 
     @Test func resumeWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await SessionFactoryFixtures.connect(capabilities: AgentCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SessionFactoryFixtures.resumeUnsupported) {
             try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
@@ -722,7 +722,7 @@ struct ConnectionModelSessionTests {
     @Test func aConnectionThatClosesAfterTheResumeAnswerRegistersNoSession() async throws {
         let answerGate = UpdateGate()
         let connected = try await SessionFactoryFixtures.connect(resumeSessionGate: answerGate)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let requestEvents = try #require(connected.model.connection).subscribeToOutgoingRequests()
         let executor = HoldableTaskExecutor()
         let resuming = HeldRequest.run(on: executor) { [model = connected.model] in
@@ -757,7 +757,7 @@ struct ConnectionModelSessionTests {
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay,
             resumeSessionGate: answerGate
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let connection = try #require(connected.model.connection)
         // The model reads the session stream only after `streamGate` opens, so
@@ -803,7 +803,7 @@ struct ConnectionModelSessionTests {
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay,
             resumeSessionGate: answerGate
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let first = Task { [model = connected.model] in
             try await model.resumeSession(SessionFactoryFixtures.resumeRequest)
         }
@@ -837,7 +837,7 @@ struct ConnectionModelSessionTests {
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay,
             resumeSessionGate: answerGate
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let cancelled = Task { [model = connected.model] in
             try await model.resumeSession(SessionFactoryFixtures.resumeRequest)
@@ -880,7 +880,7 @@ struct ConnectionModelSessionTests {
             resumeSessionScript: SessionFactoryFixtures.chunkedReplay,
             resumeSessionGate: answerGate
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let first = Task { [model = connected.model] in
             try await model.resumeSession(SessionFactoryFixtures.resumeRequest)
         }
@@ -917,7 +917,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: SessionFactoryFixtures.eachMCPTransportCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
 
@@ -930,7 +930,7 @@ struct ConnectionModelSessionTests {
             capabilities: SessionFactoryFixtures.eachMCPTransportCapabilities,
             resumeSessionGate: answerGate
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
         let resuming = Task { [model = connected.model] in
             try await model.resumeSession(SessionFactoryFixtures.resumeRequestWithServers)
@@ -956,7 +956,7 @@ struct ConnectionModelSessionTests {
             capabilities: SessionFactoryFixtures.eachMCPTransportCapabilities,
             resumeSessionError: SessionFactoryFixtures.resumeRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
         let itemsBeforeResume = session.mcpServers
 
@@ -973,7 +973,7 @@ struct ConnectionModelSessionTests {
             capabilities: SessionFactoryFixtures.eachMCPTransportCapabilities,
             afterNewSessionScript: [try SessionFactoryFixtures.exampleStatusUpdate()]
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
 
@@ -988,7 +988,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: SessionFactoryFixtures.eachMCPTransportCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         #expect(session.mcpServers.isEmpty)
         _ = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequestWithServers)
@@ -1005,7 +1005,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: SessionFactoryFixtures.eachMCPTransportCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
 
@@ -1019,7 +1019,7 @@ struct ConnectionModelSessionTests {
             capabilities: SessionFactoryFixtures.stdioOnlyCapabilities,
             logger: ACPLogger { messages.append($0) }
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
 
@@ -1036,7 +1036,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: InitializeFixtures.baselineCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithServers)
 
@@ -1051,7 +1051,7 @@ struct ConnectionModelSessionTests {
             capabilities: SessionFactoryFixtures.httpOnlyCapabilities,
             logger: ACPLogger { messages.append($0) }
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequestWithServers)
 
@@ -1065,7 +1065,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: SessionFactoryFixtures.stdioOnlyCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         var expectedNewSession = SessionFactoryFixtures.newSessionRequestWithServers
         expectedNewSession.mcpServers = [SessionFactoryFixtures.stdioServer]
 
@@ -1088,7 +1088,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: InitializeFixtures.additionalDirectoriesCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithDirectories)
 
@@ -1101,7 +1101,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: InitializeFixtures.additionalDirectoriesCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let session = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequestWithDirectories)
 
@@ -1113,7 +1113,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             capabilities: InitializeFixtures.additionalDirectoriesCapabilities
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithDirectories)
 
         let resumed = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequestWithDirectories)
@@ -1134,7 +1134,7 @@ struct ConnectionModelSessionTests {
             capabilities: InitializeFixtures.additionalDirectoriesCapabilities,
             resumeSessionError: SessionFactoryFixtures.resumeRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithDirectories)
 
         await #expect(throws: SessionFactoryFixtures.resumeRefusal) {
@@ -1147,7 +1147,7 @@ struct ConnectionModelSessionTests {
 
     @Test func additionalDirectoriesWithNoCapabilityThrowsAndSendsNothing() async throws {
         let connected = try await SessionFactoryFixtures.connect(capabilities: InitializeFixtures.baselineCapabilities)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SessionFactoryFixtures.newSessionUnsupported) {
             try await connected.model.newSession(SessionFactoryFixtures.newSessionRequestWithDirectories)
@@ -1168,7 +1168,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aNewSessionPromptsOverTheConnection() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         let response = try await session.prompt([textBlock("Hello")])
@@ -1179,7 +1179,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aNewSessionCancelsOverTheConnection() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         try await session.cancel()
@@ -1193,7 +1193,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aNewSessionSetsAConfigOptionOverTheConnection() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         try await session.setConfigOption(SessionFactoryFixtures.setModeRequest)
@@ -1205,7 +1205,7 @@ struct ConnectionModelSessionTests {
 
     @Test func twoNewSessionsGiveTwoOpenModelsInCallOrder() async throws {
         let connected = try await SessionFactoryFixtures.connect(newSessionIds: SessionFactoryFixtures.twoSessionIds)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let opened = try await SessionFactoryFixtures.openTwoSessions(on: connected)
 
@@ -1215,7 +1215,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aResumeOfAnOpenSessionAddsNoModel() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         let resumed = try await connected.model.resumeSession(SessionFactoryFixtures.resumeRequest)
@@ -1226,7 +1226,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aCloseOfTheFirstModelKeepsTheSecondModel() async throws {
         let connected = try await SessionFactoryFixtures.connect(newSessionIds: SessionFactoryFixtures.twoSessionIds)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let opened = try await SessionFactoryFixtures.openTwoSessions(on: connected)
 
         try await connected.model.close(opened[0])
@@ -1238,7 +1238,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aCloseOfTheConnectionEmptiesTheOpenSessions() async throws {
         let connected = try await SessionFactoryFixtures.connect(newSessionIds: SessionFactoryFixtures.twoSessionIds)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let opened = try await SessionFactoryFixtures.openTwoSessions(on: connected)
 
         connected.agentEnd.close()
@@ -1254,7 +1254,7 @@ struct ConnectionModelSessionTests {
 
     @Test func updatesForTwoOpenSessionsLandInTheirOwnModels() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let first = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let second = try await connected.model.resumeSession(
             ResumeSessionRequest(cwd: SessionFactoryFixtures.workingDirectory, sessionId: otherTestSession)
@@ -1282,7 +1282,7 @@ struct ConnectionModelSessionTests {
         ) { connection in
             ScriptedStubAgent(connection: connection, session: testSession, script: SessionFactoryFixtures.twoMessages)
         }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
@@ -1301,7 +1301,7 @@ struct ConnectionModelSessionTests {
 
     @Test func closeSendsTheCloseAndClosesTheModel() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         try await connected.model.close(session)
@@ -1313,7 +1313,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aCloseOfAReadOnlyModelThrowsReadOnlyAndSendsNothing() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let shared = SessionModel(snapshot: SessionSnapshot.build(updates: SessionFactoryFixtures.twoMessages), sessionId: testSession)
 
@@ -1326,7 +1326,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aCloseOfAReadOnlyModelKeepsTheOpenModelOfTheSameSession() async throws {
         let connected = try await SessionFactoryFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let live = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let shared = SessionModel(snapshot: SessionSnapshot.build(updates: SessionFactoryFixtures.twoMessages), sessionId: testSession)
 
@@ -1339,7 +1339,7 @@ struct ConnectionModelSessionTests {
         let connected = try await SessionFactoryFixtures.connect(
             newSessionScript: SessionFactoryFixtures.twoMessages
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         try await waitUntil {
             session.transcript.count == SessionFactoryFixtures.twoMessages.count
@@ -1354,7 +1354,7 @@ struct ConnectionModelSessionTests {
 
     @Test func aCloseThatTheAgentRefusesThrowsItsErrorAndKeepsTheModelOpen() async throws {
         let connected = try await SessionFactoryFixtures.connect(closeSessionError: SessionFactoryFixtures.closeRefusal)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         await #expect(throws: SessionFactoryFixtures.closeRefusal) {
@@ -1367,7 +1367,7 @@ struct ConnectionModelSessionTests {
 
     @Test func closeWithNoCapabilityThrowsUnsupportedAndKeepsTheModelOpen() async throws {
         let connected = try await SessionFactoryFixtures.connect(capabilities: AgentCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
 
         await #expect(throws: SessionFactoryFixtures.closeUnsupported) {

@@ -171,7 +171,7 @@ extension ForkRecord {
 struct ConnectionModelForkTests {
     @Test func forkSendsTheSourceWorkspaceWithNoCut() async throws {
         let connected = try await ForkFixtures.connect(capabilities: ForkFixtures.forkWithDirectories)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequestWithDirectories)
 
         _ = try await connected.model.forkSession(testSession)
@@ -187,7 +187,7 @@ struct ConnectionModelForkTests {
 
     @Test func forkRegistersAnOpenModelForTheNewSession() async throws {
         let connected = try await ForkFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequest)
 
         let fork = try await connected.model.forkSession(testSession)
@@ -197,7 +197,7 @@ struct ConnectionModelForkTests {
 
     @Test func forkWithACutSendsTheCutInTheMeta() async throws {
         let connected = try await ForkFixtures.connect(capabilities: InitializeFixtures.forkCutCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequest)
 
         _ = try await connected.model.forkSession(testSession, cut: ForkFixtures.cut)
@@ -207,7 +207,7 @@ struct ConnectionModelForkTests {
 
     @Test func forkWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await ForkFixtures.connect(capabilities: InitializeFixtures.baselineCapabilities)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequest)
 
         await #expect(throws: ForkFixtures.forkUnsupported) {
@@ -218,7 +218,7 @@ struct ConnectionModelForkTests {
 
     @Test func aCutWithNoCutCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await ForkFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequest)
 
         await #expect(throws: ForkFixtures.forkUnsupported) {
@@ -229,7 +229,7 @@ struct ConnectionModelForkTests {
 
     @Test func aForkOfTheSessionIdOfAReadOnlyModelThrowsNotOpenAndSendsNothing() async throws {
         let connected = try await ForkFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let shared = SessionModel(snapshot: SessionSnapshot.build(updates: ForkFixtures.replay), sessionId: testSession)
 
         await #expect(throws: ConnectionModelError.sessionNotOpen(sessionId: testSession)) {
@@ -240,7 +240,7 @@ struct ConnectionModelForkTests {
 
     @Test func forkOfASessionThatIsNotOpenThrowsAndSendsNothing() async throws {
         let connected = try await ForkFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: ConnectionModelError.sessionNotOpen(sessionId: testSession)) {
             try await connected.model.forkSession(testSession)
@@ -250,7 +250,7 @@ struct ConnectionModelForkTests {
 
     @Test func forkSendsTheMCPServersOfTheSourceThatTheAgentAdvertises() async throws {
         let connected = try await ForkFixtures.connect(capabilities: ForkFixtures.forkWithStdioOnly)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequestWithServers)
 
         _ = try await connected.model.forkSession(testSession)
@@ -260,7 +260,7 @@ struct ConnectionModelForkTests {
 
     @Test func theForkShowsTheReplayedTurnsOfTheSource() async throws {
         let connected = try await ForkFixtures.connect(resumeSessionScript: ForkFixtures.replay)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequest)
 
         let fork = try await connected.model.forkSession(testSession)
@@ -270,7 +270,7 @@ struct ConnectionModelForkTests {
 
     @Test func aRefusedReplayClosesTheForkAndThrowsItsError() async throws {
         let connected = try await ForkFixtures.connect(resumeSessionError: ForkFixtures.resumeRefusal)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let source = try await connected.model.newSession(ForkFixtures.sourceRequest)
 
         await #expect(throws: ForkFixtures.resumeRefusal) {
@@ -282,7 +282,7 @@ struct ConnectionModelForkTests {
     @Test func aConnectionThatClosesAfterTheForkAnswerRegistersNoSession() async throws {
         let answerGate = UpdateGate()
         let connected = try await ForkFixtures.connect(forkSessionGate: answerGate)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(ForkFixtures.sourceRequest)
         let requestEvents = try #require(connected.model.connection).subscribeToOutgoingRequests()
         let executor = HoldableTaskExecutor()

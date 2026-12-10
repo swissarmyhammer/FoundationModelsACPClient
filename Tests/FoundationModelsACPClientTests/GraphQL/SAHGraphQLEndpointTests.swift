@@ -97,7 +97,7 @@ private struct KanbanTunnel {
             #expect(errorCodes(in: response) == [], "\(response)")
             return tunnel
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             await graph.close()
             try? FileManager.default.removeItem(at: folder)
             throw error
@@ -114,7 +114,7 @@ private struct KanbanTunnel {
 
     /// Closes the connection and the endpoint, and removes the folder.
     func close() async {
-        await model.disconnect()
+        await model.disconnectAtEnd()
         await graph.close()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -141,7 +141,7 @@ private func connectStub(
     do {
         return (model, try #require(made.elements.last))
     } catch {
-        await model.disconnect()
+        await model.disconnectAtEnd()
         throw error
     }
 }
@@ -259,7 +259,7 @@ struct SAHGraphQLEndpointTests {
             name: "kanban", version: "kanban:1", schema: "type Query { kanban: Int }",
             groups: [SAHEndpointFixtures.kanbanGroup])
         let (model, _) = try await connectStub { GraphQLTunnelStubAgent(connection: $0, endpointList: [other]) }
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
 
         await #expect(throws: SAHGraphQLEndpointError.unknownEndpoint(name: SAH.GraphQL.oneEndpointName)) {
             try await SAHGraphQLClient(connection: model).endpoint(sessionId: sessionId)
@@ -307,7 +307,7 @@ struct SAHGraphQLEndpointTests {
         let (model, agent) = try await connectStub {
             GraphQLTunnelStubAgent(connection: $0, executeResult: result, endpointList: list)
         }
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
 
         let endpoint = try await SAHGraphQLClient(connection: model).endpoint(sessionId: nil)
         let answer = try await endpoint.execute(query: "{ settings }", variables: [:], operationName: nil, viewer: nil)
@@ -324,7 +324,7 @@ struct SAHGraphQLEndpointTests {
         let (model, _) = try await connectStub {
             GraphQLTunnelStubAgent(connection: $0, endpointList: list, subscription: script)
         }
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
         let endpoint = try await SAHGraphQLClient(connection: model).endpoint(sessionId: sessionId)
 
         let (elements, error) = try await endpoint.subscribe(

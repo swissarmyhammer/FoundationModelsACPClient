@@ -44,7 +44,12 @@ enum GraphQLTunnelServer {
             try await makeAgent(LaunchArguments(commandLine: CommandLine.arguments))
         }
         let connection = await composed.serve(over: StdioTransport())
-        _ = await connection.closed
+        // The wait throws only when this task is cancelled, and nothing
+        // cancels the main task. On a cancel the server stops serving and
+        // goes on to its teardown.
+        do {
+            _ = try await connection.closed
+        } catch {}
         await composed.waitForConnectionTeardown()
         await composed.closeOpenSessions()
         await board.close()

@@ -56,14 +56,14 @@ struct SubagentDerivedViewTests {
 
     @Test func ancestorsAreRootFirstAndEachIsTheParentOfTheNext() async throws {
         let (connected, chain) = try await connectChain(length: 2)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(chain[1].ancestors.map(\.sessionId) == [testSession, sessionId("chain-1")])
     }
 
     @Test func aRootSessionHasNoAncestors() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(connected.root.ancestors.isEmpty)
     }
@@ -72,7 +72,7 @@ struct SubagentDerivedViewTests {
 
     @Test func siblingsAreInAnnounceOrder() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.announce(announcement("second"), child: sessionId("second"))
         let first = try await connected.announce(announcement("first"), child: sessionId("first"))
 
@@ -81,7 +81,7 @@ struct SubagentDerivedViewTests {
 
     @Test func theSiblingsOfARootSessionAreTheRootSessionsOfTheConnection() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(connected.root.siblingsIncludingSelf.map(\.sessionId) == [testSession])
     }
@@ -90,7 +90,7 @@ struct SubagentDerivedViewTests {
 
     @Test func descendantsAreDepthFirstInAnnounceOrder() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.announce(announcement("a"), child: sessionId("a"))
         try await connected.announce(announcement("b"), child: sessionId("b"))
         for parent in ["a", "b"] {
@@ -110,7 +110,7 @@ struct SubagentDerivedViewTests {
 
     @Test func aRemovedChildIsNotInTheDescendants() async throws {
         let (connected, chain) = try await connectChain(length: 2)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         chain[0].removeFromParent()
 
@@ -123,7 +123,7 @@ struct SubagentDerivedViewTests {
 
     @Test func thePathOfADescendantIsTheTitlesOfItsAncestorsPlusItsOwn() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(announcement("c1", title: "Reader"), child: sessionId("c1"))
         let nested = try await connected.announce(
             announcement("c2", title: "Parser"),
@@ -140,7 +140,7 @@ struct SubagentDerivedViewTests {
 
     @Test func aChildWithNoTitleShowsItsSessionIdInThePath() async throws {
         let (connected, chain) = try await connectChain(length: 1)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(chain[0].pathEntry.title == "chain-1")
     }
@@ -149,7 +149,7 @@ struct SubagentDerivedViewTests {
 
     @Test func anEntryCarriesTheWorkStateAndNoPendingRequest() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             .subagentUpdate(SubagentUpdate(sessionId: sessionId("c"), state: .value(.running(RunningStateUpdate())))),
             child: sessionId("c")
@@ -165,7 +165,7 @@ struct SubagentDerivedViewTests {
 
     @Test func aRequiresActionStateNeedsAttention() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = try await connected.announce(
             .subagentUpdate(
                 SubagentUpdate(sessionId: sessionId("c"), state: .value(.requiresAction(RequiresActionStateUpdate())))
@@ -182,7 +182,7 @@ struct SubagentDerivedViewTests {
     @Test(arguments: [2, 4])
     func aPendingRequestRaisesNeedsAttentionOnEveryAncestorAndFallsWhenAnswered(chainLength: Int) async throws {
         let (connected, chain) = try await connectChain(length: chainLength)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let deepest = try #require(chain.last)
 
         let task = connected.agent.startPermission(permissionRequest(for: deepest.sessionId))
@@ -205,7 +205,7 @@ struct SubagentDerivedViewTests {
 
     @Test func aNewChildFiresTheObservationOfDescendants() async throws {
         let connected = try await ConnectedStub.make { MailOrderStubAgent(connection: $0, messageIds: []) }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let fired = Mutex(false)
         withObservationTracking {
             _ = connected.root.descendants
@@ -220,7 +220,7 @@ struct SubagentDerivedViewTests {
 
     @Test func aPendingRequestOfADescendantFiresTheObservationOfNeedsAttention() async throws {
         let (connected, chain) = try await connectChain(length: 2)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let deepest = try #require(chain.last)
         let fired = Mutex(false)
         withObservationTracking {
@@ -238,7 +238,7 @@ struct SubagentDerivedViewTests {
 
     @Test func aChangeOfTheWorkStateFiresTheObservationOfItsEntry() async throws {
         let (connected, chain) = try await connectChain(length: 1)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let child = chain[0]
         let fired = Mutex(false)
         withObservationTracking {

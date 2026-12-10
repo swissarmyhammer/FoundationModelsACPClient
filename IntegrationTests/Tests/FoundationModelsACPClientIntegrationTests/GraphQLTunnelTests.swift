@@ -92,7 +92,7 @@ private struct TunnelAgent {
             let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: workspace.path)))
             return TunnelAgent(root: root, process: process, model: model, sessionId: session.id)
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             process.shutdown()
             throw error
         }
@@ -115,7 +115,7 @@ private struct TunnelAgent {
     /// Closes the connection, stops the server process, and removes the
     /// temporary directory.
     func stop() async {
-        await model.disconnect()
+        await model.disconnectAtEnd()
         process.shutdown()
         try? FileManager.default.removeItem(at: root)
     }
@@ -376,7 +376,7 @@ struct GraphQLTunnelTests {
         let first = await nextResult(of: &held)
         #expect(try first.get() != nil)
 
-        await agent.model.disconnect()
+        await agent.model.disconnectAtEnd()
 
         let ending = await nextResult(of: &held)
         #expect(endingError(of: ending) as? SAHGraphQLError == .connectionClosed)

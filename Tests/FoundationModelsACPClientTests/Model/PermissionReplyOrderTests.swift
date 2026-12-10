@@ -226,7 +226,7 @@ struct PermissionReplyOrderTests {
     @Test func selectPermissionReturnsWhenTheConnectionClosesFirst() async throws {
         let factory = ClosingClientFactory()
         let model = ConnectionModel()
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
         factory.model = model
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let agentConnection = await AgentSideConnection(
@@ -287,7 +287,7 @@ struct PermissionReplyOrderTests {
 
     @Test func selectPermissionWithAnUnknownIdReturnsAtOnce() async throws {
         let recorded = try await RecordedSession()
-        defer { await recorded.model.disconnect() }
+        defer { await recorded.model.disconnectAtEnd() }
         let (call, pending) = try await recorded.startPermission()
 
         await recorded.session.selectPermission(UUID(), option: allowOptionId)
@@ -310,7 +310,7 @@ struct PermissionReplyOrderTests {
         resolve: (SessionModel, PendingPermissionRequest.ID) async -> Void
     ) async throws {
         let recorded = try await RecordedSession()
-        defer { await recorded.model.disconnect() }
+        defer { await recorded.model.disconnectAtEnd() }
         for _ in 0..<Self.roundCount {
             let (call, pending) = try await recorded.startPermission()
             await resolve(recorded.session, pending.id)

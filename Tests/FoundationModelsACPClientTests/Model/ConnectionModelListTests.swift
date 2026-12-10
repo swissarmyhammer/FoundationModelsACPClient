@@ -154,7 +154,7 @@ struct ConnectionModelListTests {
 
     @Test func twoPagesLoadInOrderWithTheSameWorkingDirectory() async throws {
         let connected = try await SessionListFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         #expect(connected.model.hasMoreSessions)
@@ -170,7 +170,7 @@ struct ConnectionModelListTests {
 
     @Test func aRefreshStartsAgainAtTheFirstPageAndReplacesTheList() async throws {
         let connected = try await SessionListFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         try await connected.model.loadMoreSessions()
 
@@ -183,7 +183,7 @@ struct ConnectionModelListTests {
 
     @Test func loadMoreWithNoCursorSendsNothing() async throws {
         let connected = try await SessionListFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         try await connected.model.loadMoreSessions()
 
@@ -201,7 +201,7 @@ struct ConnectionModelListTests {
         let connected = try await SessionListFixtures.connect(
             gates: [SessionListFixtures.secondPageCursor: pageGate]
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         let loading = Task { [model = connected.model] in
             try await model.loadMoreSessions()
@@ -231,7 +231,7 @@ struct ConnectionModelListTests {
             pages: SessionListFixtures.pagesWithRepeat,
             logger: ACPLogger { messages.append($0) }
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
 
         try await connected.model.loadMoreSessions()
@@ -246,7 +246,7 @@ struct ConnectionModelListTests {
             pages: SessionListFixtures.pageWithRepeat,
             logger: ACPLogger { messages.append($0) }
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
 
@@ -257,7 +257,7 @@ struct ConnectionModelListTests {
     @Test func pagesWithNoRepeatLogNoWarning() async throws {
         let messages = ThreadSafeBuffer<String>()
         let connected = try await SessionListFixtures.connect(logger: ACPLogger { messages.append($0) })
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         try await connected.model.loadMoreSessions()
@@ -270,7 +270,7 @@ struct ConnectionModelListTests {
 
     @Test func aTitleChangeOfAnOpenSessionShowsInTheList() async throws {
         let connected = try await SessionListFixtures.connect(promptScript: [SessionListFixtures.titleChange])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         let session = try await connected.model.newSession(SessionListFixtures.newSessionRequest)
 
@@ -286,7 +286,7 @@ struct ConnectionModelListTests {
 
     @Test func aClearedTitleOfAnOpenSessionClearsTheListedTitle() async throws {
         let connected = try await SessionListFixtures.connect(promptScript: [SessionListFixtures.titleClear])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         let session = try await connected.model.newSession(SessionListFixtures.newSessionRequest)
 
@@ -300,7 +300,7 @@ struct ConnectionModelListTests {
 
     @Test func deleteOfAnOpenSessionSendsCloseThenDeleteAndRemovesTheItem() async throws {
         let connected = try await SessionListFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         let session = try await connected.model.newSession(SessionListFixtures.newSessionRequest)
 
@@ -316,7 +316,7 @@ struct ConnectionModelListTests {
 
     @Test func deleteOfASessionThatIsNotOpenSendsOnlyDelete() async throws {
         let connected = try await SessionListFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
 
         try await connected.model.deleteSession(testSession)
@@ -330,7 +330,7 @@ struct ConnectionModelListTests {
 
     @Test func refreshWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await SessionListFixtures.connect(capabilities: AgentCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SessionListFixtures.listUnsupported) {
             try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
@@ -344,7 +344,7 @@ struct ConnectionModelListTests {
 
     @Test func loadMoreWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await SessionListFixtures.connect(capabilities: AgentCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SessionListFixtures.listUnsupported) {
             try await connected.model.loadMoreSessions()
@@ -356,7 +356,7 @@ struct ConnectionModelListTests {
 
     @Test func deleteWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await SessionListFixtures.connect(capabilities: InitializeFixtures.baselineCapabilities)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions(cwd: SessionListFixtures.workingDirectory)
         let session = try await connected.model.newSession(SessionListFixtures.newSessionRequest)
 

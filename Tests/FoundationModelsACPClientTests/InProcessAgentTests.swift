@@ -55,7 +55,7 @@ struct InProcessAgentTests {
         do {
             return Connection(model: model, agentConnection: try #require(agentConnections.elements.last))
         } catch {
-            await model.disconnect()
+            await model.disconnectAtEnd()
             throw error
         }
     }
@@ -74,7 +74,7 @@ struct InProcessAgentTests {
 
     @Test func theReturnedModelIsConnected() async throws {
         let connection = try await Self.connect()
-        defer { await connection.model.disconnect() }
+        defer { await connection.model.disconnectAtEnd() }
 
         #expect(connection.model.state == .connected)
     }
@@ -84,7 +84,7 @@ struct InProcessAgentTests {
             agentChunk(text: Self.replyText, message: Self.replyMessage.rawValue),
             idleState(stopReason: .endTurn),
         ])
-        defer { await connection.model.disconnect() }
+        defer { await connection.model.disconnectAtEnd() }
 
         _ = try await connection.model.initialize(makeInitializeRequest())
         let session = try await connection.model.newSession(NewSessionRequest(cwd: Self.workingDirectory))
@@ -96,7 +96,7 @@ struct InProcessAgentTests {
 
     @Test func theStateOfTheModelBecomesDisconnectedAfterTheAgentCloses() async throws {
         let connection = try await Self.connect()
-        defer { await connection.model.disconnect() }
+        defer { await connection.model.disconnectAtEnd() }
 
         await connection.agentConnection.close()
 
@@ -113,13 +113,13 @@ struct InProcessAgentTests {
     /// agent side closes because of the end of its input.
     @Test func aDisconnectOfTheModelClosesTheAgentSide() async throws {
         let connection = try await Self.connect()
-        defer { await connection.model.disconnect() }
+        defer { await connection.model.disconnectAtEnd() }
 
-        await connection.model.disconnect()
+        await connection.model.disconnectAtEnd()
 
         // Without the end of the input of the agent side, this read never
         // ends.
-        #expect(await connection.agentConnection.closed.isEndOfInput)
+        #expect(try await connection.agentConnection.closed.isEndOfInput)
         #expect(connection.model.state == .disconnected)
     }
 }

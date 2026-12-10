@@ -125,14 +125,14 @@ struct ConnectionModelTrashTests {
 
     @Test func anAgentThatAdvertisesTheTrashCanTrashSessions() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(connected.model.canTrashSessions)
     }
 
     @Test func anAgentWithNoTrashFlagCannotTrashSessions() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(advertisesTrash: false))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(!connected.model.canTrashSessions)
     }
@@ -161,7 +161,7 @@ struct ConnectionModelTrashTests {
 
     @Test func theTrashListHoldsEachTrashedSessionOfEachPage() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshTrashedSessions()
 
@@ -170,7 +170,7 @@ struct ConnectionModelTrashTests {
 
     @Test func eachTrashedSessionHasTheTrashTimeOfTheAgent() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshTrashedSessions()
 
@@ -179,7 +179,7 @@ struct ConnectionModelTrashTests {
 
     @Test func theTrashListAsksTheAgentForOnlyTheTrashedSessions() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshTrashedSessions()
 
@@ -188,7 +188,7 @@ struct ConnectionModelTrashTests {
 
     @Test func eachPageOfTheTrashListSendsTheWorkingDirectory() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshTrashedSessions(cwd: TrashFixtures.workingDirectory)
 
@@ -197,7 +197,7 @@ struct ConnectionModelTrashTests {
 
     @Test func theSessionListSendsNoTrashFilter() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshSessions()
 
@@ -206,7 +206,7 @@ struct ConnectionModelTrashTests {
 
     @Test func theSessionListHoldsNoTrashedSession() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshSessions()
         try await connected.model.loadMoreSessions()
@@ -216,7 +216,7 @@ struct ConnectionModelTrashTests {
 
     @Test func theTrashListWithNoTrashCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(advertisesTrash: false))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: TrashFixtures.unsupported(ClientRequestSpan.Method.listSessions)) {
             try await connected.model.refreshTrashedSessions()
@@ -230,7 +230,7 @@ struct ConnectionModelTrashTests {
 
     @Test func theTrashListWithNoListCapabilityThrowsUnsupported() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(capabilities: AgentCapabilities()))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: TrashFixtures.unsupported(ClientRequestSpan.Method.listSessions)) {
             try await connected.model.refreshTrashedSessions()
@@ -239,7 +239,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashListWithARepeatedCursorStopsAtTheRepeat() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(repeatsTrashCursor: true))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshTrashedSessions()
 
@@ -252,7 +252,7 @@ struct ConnectionModelTrashTests {
             options: TrashStore.Options(repeatsTrashCursor: true),
             logger: ACPLogger { messages.append($0) }
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.refreshTrashedSessions()
 
@@ -262,7 +262,7 @@ struct ConnectionModelTrashTests {
     @Test func aTrashListRefreshThatStartsLaterGivesTheList() async throws {
         let gate = UpdateGate()
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(listGates: [.only: gate]))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let first = Task { [model = connected.model] in try await model.refreshTrashedSessions() }
         let firstEnd = TaskEnd(of: first)
         try await waitUntil { connected.store.listRequests.count == 1 } orFailWhen: { firstEnd.hasEnded }
@@ -284,7 +284,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashRemovesTheSessionFromTheSessionList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions()
 
         try await connected.model.trashSession(TrashFixtures.liveId)
@@ -294,7 +294,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashPutsTheSessionInTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         try await connected.model.trashSession(TrashFixtures.liveId)
@@ -304,7 +304,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashLoadsTheTrashListAgainWithItsWorkingDirectory() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions(cwd: TrashFixtures.workingDirectory)
 
         try await connected.model.trashSession(TrashFixtures.liveId)
@@ -314,7 +314,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashOfAnOpenSessionSendsCloseBeforeTheTrash() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         _ = try await connected.model.newSession(NewSessionRequest(cwd: TrashFixtures.workingDirectory))
 
         try await connected.model.trashSession(TrashFixtures.newId)
@@ -325,7 +325,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashOfAnOpenSessionClosesItsModel() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(NewSessionRequest(cwd: TrashFixtures.workingDirectory))
 
         try await connected.model.trashSession(TrashFixtures.newId)
@@ -335,7 +335,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(advertisesTrash: false))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: TrashFixtures.unsupported(ClientRequestSpan.Method.trashSession)) {
             try await connected.model.trashSession(TrashFixtures.liveId)
@@ -347,7 +347,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashOfASessionThatTheAgentDoesNotHaveThrowsSessionNotFound() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SessionNotFoundError(sessionId: TrashFixtures.unknownId)) {
             try await connected.model.trashSession(TrashFixtures.unknownId)
@@ -357,7 +357,7 @@ struct ConnectionModelTrashTests {
     @Test func aSessionPageHeldDuringATrashDoesNotBringTheSessionBack() async throws {
         let gate = UpdateGate()
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(listGates: [.exclude: gate]))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let refreshing = Task { [model = connected.model] in try await model.refreshSessions() }
         let refreshEnd = TaskEnd(of: refreshing)
         try await waitUntil { connected.store.listRequests.count == 1 } orFailWhen: { refreshEnd.hasEnded }
@@ -374,7 +374,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aTrashAnsweredWithAuthenticationRequiredRecordsTheAuthState() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(requiresAuthentication: true))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: RequestError.authenticationRequired) {
             try await connected.model.trashSession(TrashFixtures.liveId)
@@ -387,7 +387,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackRemovesTheSessionFromTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         try await connected.model.putBackSession(TrashFixtures.trashedId)
@@ -397,7 +397,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackShowsTheSessionInTheSessionListWithEachLoadedPage() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions()
         try await connected.model.loadMoreSessions()
 
@@ -408,7 +408,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackKeepsTheOtherMetaOfTheSession() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions()
 
         try await connected.model.putBackSession(TrashFixtures.trashedId)
@@ -418,7 +418,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackSendsNoListWhenTheModelHoldsNoList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.putBackSession(TrashFixtures.trashedId)
 
@@ -427,7 +427,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(advertisesTrash: false))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: TrashFixtures.unsupported(ClientRequestSpan.Method.putBackSession)) {
             try await connected.model.putBackSession(TrashFixtures.trashedId)
@@ -439,7 +439,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackOfASessionThatAnotherClientDeletedThrowsSessionNotFound() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try connected.store.emptyBehindTheClient([TrashFixtures.trashedId])
 
         await #expect(throws: SessionNotFoundError(sessionId: TrashFixtures.trashedId)) {
@@ -449,7 +449,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackOfASessionThatAnotherClientDeletedRemovesItFromTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
         try connected.store.emptyBehindTheClient([TrashFixtures.trashedId])
 
@@ -461,7 +461,7 @@ struct ConnectionModelTrashTests {
     @Test func aTrashListHeldDuringAPutBackEndsWithTheTrashOfTheAgent() async throws {
         let gate = UpdateGate()
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(listGates: [.only: gate]))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let refreshing = Task { [model = connected.model] in try await model.refreshTrashedSessions() }
         let refreshEnd = TaskEnd(of: refreshing)
         try await waitUntil { connected.store.listRequests.count == 1 } orFailWhen: { refreshEnd.hasEnded }
@@ -478,7 +478,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aPutBackAnsweredWithAuthenticationRequiredRecordsTheAuthState() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(requiresAuthentication: true))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: RequestError.authenticationRequired) {
             try await connected.model.putBackSession(TrashFixtures.trashedId)
@@ -491,7 +491,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashWithNoIdsDeletesEachTrashedSessionOfTheAgent() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.emptyTrash()
 
@@ -500,7 +500,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashWithNoIdsEmptiesTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         try await connected.model.emptyTrash()
@@ -510,7 +510,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashWithIdsDeletesOnlyThoseSessionsOfTheAgent() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.emptyTrash([TrashFixtures.trashedId])
 
@@ -519,7 +519,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashWithIdsRemovesOnlyThoseFromTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         try await connected.model.emptyTrash([TrashFixtures.trashedId])
@@ -529,7 +529,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashWithAnEmptyListDeletesNoSession() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.model.emptyTrash([])
 
@@ -538,7 +538,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashOfASessionThatIsNotTrashedThrowsNotTrashed() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try connected.store.putBackBehindTheClient(TrashFixtures.trashedId)
 
         await #expect(throws: SAH.Trash.EmptyTrashError.notTrashed(sessionIds: [TrashFixtures.trashedId])) {
@@ -548,7 +548,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashOfASessionThatIsNotTrashedRemovesItFromTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
         try connected.store.putBackBehindTheClient(TrashFixtures.trashedId)
 
@@ -559,7 +559,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashOfASessionThatIsNotTrashedShowsItInTheSessionList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions()
         try connected.store.putBackBehindTheClient(TrashFixtures.trashedId)
 
@@ -570,7 +570,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashOfALiveTreeThrowsLiveSession() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(liveTrees: [TrashFixtures.trashedId]))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: SAH.Trash.EmptyTrashError.liveSession(sessionIds: [TrashFixtures.trashedId])) {
             try await connected.model.emptyTrash()
@@ -579,7 +579,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashOfALiveTreeKeepsTheTrashList() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(liveTrees: [TrashFixtures.trashedId]))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         await #expect(throws: (any Error).self) { try await connected.model.emptyTrash() }
@@ -589,7 +589,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(advertisesTrash: false))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: TrashFixtures.unsupported(ClientRequestSpan.Method.emptyTrash)) {
             try await connected.model.emptyTrash()
@@ -601,7 +601,7 @@ struct ConnectionModelTrashTests {
 
     @Test func anEmptyTrashAnsweredWithAuthenticationRequiredRecordsTheAuthState() async throws {
         let connected = try await TrashFixtures.connect(options: TrashStore.Options(requiresAuthentication: true))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: RequestError.authenticationRequired) {
             try await connected.model.emptyTrash()
@@ -614,7 +614,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aDeleteOnAnAgentWithTheTrashLoadsTheTrashListAgain() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         try await connected.model.deleteSession(TrashFixtures.liveId)
@@ -626,7 +626,7 @@ struct ConnectionModelTrashTests {
 
     @Test func aNewConnectionForgetsTheTrashList() async throws {
         let connected = try await TrashFixtures.connect()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshTrashedSessions()
 
         _ = await connected.model.connect(over: InMemoryTransport.pair().0, requestTimeLimit: inProcessRequestTimeLimit)

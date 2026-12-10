@@ -98,7 +98,7 @@ struct NestedSubagentTests {
         // the connection states no limit. The scenario agent replies at once,
         // and a missing reply fails through the waits of the test.
         _ = await model.connect(over: agentProcess.transport, requestTimeLimit: .noLimit)
-        defer { await model.disconnect() }
+        defer { await model.disconnectAtEnd() }
         _ = try await model.initialize(.integrationTest(clientName: clientName))
 
         let session = try await model.resumeSession(
@@ -148,7 +148,7 @@ struct NestedSubagentTests {
         try await waitUntil({ child.isClosed }, orFailWhen: closed)
         #expect(session.children.map(\.id) == [failedChildId])
 
-        await model.disconnect()
+        await model.disconnectAtEnd()
         let agentExit = try await agentProcess.waitForExit()
         #expect(agentExit != .notCollected, "the teardown did not reap the agent process")
         try FileManager.default.removeItem(at: root)

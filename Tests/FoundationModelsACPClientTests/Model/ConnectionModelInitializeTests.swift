@@ -283,7 +283,7 @@ struct ConnectionModelInitializeTests {
             capabilities: InitializeFixtures.fullCapabilities,
             authMethods: [InitializeFixtures.agentMethod]
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         let response = try await connected.initialize()
 
@@ -295,7 +295,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anEmptyCapabilitySetLeavesEachFlagFalse() async throws {
         let connected = await ConnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -305,7 +305,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func theSessionBaselineWithoutDeleteCannotDelete() async throws {
         let connected = await ConnectedModel(capabilities: InitializeFixtures.baselineCapabilities)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -322,9 +322,9 @@ struct ConnectionModelInitializeTests {
 
     @Test func canUseAdditionalDirectoriesFollowsTheCapability() async throws {
         let baseline = await ConnectedModel(capabilities: InitializeFixtures.baselineCapabilities)
-        defer { await baseline.model.disconnect() }
+        defer { await baseline.model.disconnectAtEnd() }
         let advertising = await ConnectedModel(capabilities: InitializeFixtures.additionalDirectoriesCapabilities)
-        defer { await advertising.model.disconnect() }
+        defer { await advertising.model.disconnectAtEnd() }
         #expect(!advertising.model.canUseAdditionalDirectories)
 
         try await baseline.initialize()
@@ -336,14 +336,14 @@ struct ConnectionModelInitializeTests {
 
     @Test func theForkFlagsAreFalseBeforeInitialize() async throws {
         let connected = await ConnectedModel(capabilities: try InitializeFixtures.forkCutCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         #expect(ForkFlags(of: connected.model) == .none)
     }
 
     @Test func anAgentWithNoForkCannotFork() async throws {
         let connected = await ConnectedModel(capabilities: InitializeFixtures.baselineCapabilities)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -352,7 +352,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anAgentWithAnEmptyForkCanForkWithNoCut() async throws {
         let connected = await ConnectedModel(capabilities: InitializeFixtures.forkCapabilities)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -361,7 +361,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anAgentWithTheForkCutFlagCanForkWithACut() async throws {
         let connected = await ConnectedModel(capabilities: try InitializeFixtures.forkCutCapabilities())
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -370,7 +370,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func aTerminalOnlyAgentCanLogOutButNotLogIn() async throws {
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.terminalMethod])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -381,7 +381,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anAgentMethodAllowsLoginAndLogout() async throws {
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.agentMethod])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -402,7 +402,7 @@ struct ConnectionModelInitializeTests {
                 authMethods: [InitializeFixtures.agentMethod, InitializeFixtures.terminalMethod, renamedAgentMethod]
             )
         }
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -414,7 +414,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func noAuthMethodsAllowsNeither() async throws {
         let connected = await ConnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -427,7 +427,7 @@ struct ConnectionModelInitializeTests {
             capabilities: InitializeFixtures.fullCapabilities,
             authMethods: [InitializeFixtures.agentMethod]
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
         let (clientEnd, _) = InMemoryTransport.pair()
 
@@ -442,7 +442,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anInitializeWithSAHMetaKeepsTheSAHObjectAndItsEndpointWithEachGroup() async throws {
         let connected = await SAHMetaFixtures.connect(initializeMeta: try SAHMetaFixtures.meta.inject(into: nil))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -452,7 +452,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anInitializeWithSAHMetaReportsTheChangeOfTheEndpoints() async throws {
         let connected = await SAHMetaFixtures.connect(initializeMeta: try SAHMetaFixtures.meta.inject(into: nil))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         let changes = ThreadSafeBuffer<Bool>()
         withObservationTracking {
             _ = connected.model.graphQLEndpoints
@@ -467,7 +467,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anInitializeWithNoSAHMetaHasNoSAHObjectAndNoEndpoint() async throws {
         let connected = await SAHMetaFixtures.connect(initializeMeta: nil)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -478,7 +478,7 @@ struct ConnectionModelInitializeTests {
     @Test func aMalformedSAHMetaGivesNoSAHObjectAndOneDiagnostic() async throws {
         let messages = ThreadSafeBuffer<String>()
         let connected = await SAHMetaFixtures.connect(initializeMeta: SAHMetaFixtures.malformedMeta, messages: messages)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -488,7 +488,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func aNewConnectionForgetsTheSAHObjectOfTheLastOne() async throws {
         let connected = await SAHMetaFixtures.connect(initializeMeta: try SAHMetaFixtures.meta.inject(into: nil))
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
         let (clientEnd, _) = InMemoryTransport.pair()
 
@@ -526,7 +526,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func noAuthMethodMeansNoAuthIsRequired() async throws {
         let connected = await ConnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -535,7 +535,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func listedAuthMethodsRequireAuth() async throws {
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.agentMethod])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         try await connected.initialize()
 
@@ -544,7 +544,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func aSuccessfulLoginAuthenticatesWithItsMethod() async throws {
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.agentMethod])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         try await connected.model.login(InitializeFixtures.login)
@@ -558,7 +558,7 @@ struct ConnectionModelInitializeTests {
             authMethods: [InitializeFixtures.agentMethod],
             loginError: InitializeFixtures.loginRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         await #expect(throws: InitializeFixtures.loginRefusal) {
@@ -574,7 +574,7 @@ struct ConnectionModelInitializeTests {
         // hold the login.
         defer { loginGate.open() }
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.agentMethod], loginGate: loginGate)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         try await closeTheConnection(of: connected, during: ClientRequestSpan.Method.login) { model in
@@ -590,7 +590,7 @@ struct ConnectionModelInitializeTests {
             authMethods: [InitializeFixtures.agentMethod],
             logoutError: InitializeFixtures.logoutRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         await #expect(throws: InitializeFixtures.logoutRefusal) {
@@ -606,7 +606,7 @@ struct ConnectionModelInitializeTests {
         // hold the logout.
         defer { logoutGate.open() }
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.agentMethod], logoutGate: logoutGate)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         try await closeTheConnection(of: connected, during: ClientRequestSpan.Method.logout) { model in
@@ -621,7 +621,7 @@ struct ConnectionModelInitializeTests {
             authMethods: [InitializeFixtures.agentMethod],
             logoutError: InitializeFixtures.logoutRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
         await #expect(throws: InitializeFixtures.logoutRefusal) {
             try await connected.model.logout(LogoutAuthRequest())
@@ -638,7 +638,7 @@ struct ConnectionModelInitializeTests {
             authMethods: [InitializeFixtures.agentMethod],
             loginError: InitializeFixtures.loginRefusal
         )
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
         await #expect(throws: InitializeFixtures.loginRefusal) {
             try await connected.model.login(InitializeFixtures.login)
@@ -652,7 +652,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func aLoginWithNoOpenConnectionKeepsTheAuthState() async throws {
         let connected = try await disconnectedModel(authMethods: [InitializeFixtures.agentMethod])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: ConnectionError.closed) {
             try await connected.model.login(InitializeFixtures.login)
@@ -663,7 +663,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anUnsupportedLoginWithNoOpenConnectionKeepsTheAuthState() async throws {
         let connected = try await disconnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: ConnectionError.closed) {
             try await connected.model.login(InitializeFixtures.login)
@@ -674,7 +674,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anUnsupportedLogoutWithNoOpenConnectionKeepsTheAuthState() async throws {
         let connected = try await disconnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
 
         await #expect(throws: ConnectionError.closed) {
             try await connected.model.logout(LogoutAuthRequest())
@@ -685,7 +685,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anUnsupportedLoginRecordsTheFailure() async throws {
         let connected = await ConnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         await #expect(throws: ConnectionModelError.unsupported(method: ClientRequestSpan.Method.login)) {
@@ -698,7 +698,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func anUnsupportedLogoutRecordsTheFailure() async throws {
         let connected = await ConnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         await #expect(throws: ConnectionModelError.unsupported(method: ClientRequestSpan.Method.logout)) {
@@ -746,7 +746,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func aLogoutRequiresAuthAgain() async throws {
         let connected = await ConnectedModel(authMethods: [InitializeFixtures.agentMethod])
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
         try await connected.model.login(InitializeFixtures.login)
 
@@ -758,7 +758,7 @@ struct ConnectionModelInitializeTests {
 
     @Test func aLogoutWithNoCapabilityThrowsUnsupportedAndSendsNothing() async throws {
         let connected = await ConnectedModel()
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         await #expect(throws: ConnectionModelError.unsupported(method: ClientRequestSpan.Method.logout)) {
@@ -802,7 +802,7 @@ struct ConnectionModelInitializeTests {
     /// - Throws: The error of an initialize.
     private func expectRefusedLogin(of request: LoginAuthRequest, by methods: [AuthMethod]) async throws {
         let connected = await ConnectedModel(authMethods: methods)
-        defer { await connected.model.disconnect() }
+        defer { await connected.model.disconnectAtEnd() }
         try await connected.initialize()
 
         await #expect(throws: ConnectionModelError.unsupported(method: ClientRequestSpan.Method.login)) {
