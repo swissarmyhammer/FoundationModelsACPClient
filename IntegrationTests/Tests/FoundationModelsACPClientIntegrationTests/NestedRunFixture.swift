@@ -56,8 +56,10 @@ struct NestedRun {
             let folder = workspace.appendingPathComponent(".agents/agents/\(name)", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // Only the researcher starts other agents, so it holds the Agent tool. An explicit
-            // tools line limits the agent to its list, and a scripted elicit step plays one runCode call.
-            let toolsLine = name == "researcher" ? "tools: Agent, runCode\n" : ""
+            // tools line limits the agent to its list. A scripted elicit or permission step plays one
+            // runCode call that asks with `tools.ask`, so the list holds `ask` too: without it the
+            // question cannot be asked.
+            let toolsLine = name == "researcher" ? "tools: Agent, runCode, ask\n" : ""
             try "---\nname: \(name)\ndescription: The \(name) test agent.\n\(toolsLine)---\n\nDo the task.\n"
                 .write(to: folder.appendingPathComponent("AGENT.md"), atomically: true, encoding: .utf8)
         }

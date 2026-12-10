@@ -125,7 +125,13 @@ enum LiveAgentServer {
             recordingsDir: recordingsDirectory,
             loader: LiveModelLoader(),
             samplingMode: .greedy,
-            hooks: hooks.dispatcher)
+            // The hook setup of the agent, as its own live router takes it:
+            // its view of the tool arguments hides each secret value from a
+            // hook payload.
+            hooks: hooks.routerSetup,
+            // The one folder watcher of the process, which the agent also
+            // takes. A second watcher is a second FSEvents stream.
+            folderWatcher: HostFolderWatcher.shared)
         return try await RoutedACPAgent(
             name: name,
             router: router,

@@ -35,8 +35,14 @@ private let clientName = "acp-client-graphql-integration-test"
 /// The name of the endpoint of the server.
 private let probeEndpoint = "probe"
 
-/// The document of each probe call. The probe endpoint does not read it.
-private let probeDocument = "{ probe }"
+/// The document of each probe query. The probe endpoint does not read it,
+/// but the tunnel of the agent checks it against the schema of the endpoint
+/// before the endpoint gets the call, so it names a field of the schema.
+private let probeQuery = "{ echo }"
+
+/// The document of each probe subscription. It names a field of the schema,
+/// for the same check as ``probeQuery``.
+private let probeSubscription = "subscription { event }"
 
 /// The name of the kanban endpoint of the server.
 private let kanbanEndpoint = "kanban"
@@ -122,7 +128,8 @@ private struct TunnelAgent {
     /// - Parameter variables: The variables of the subscription.
     /// - Returns: The stream of the subscription.
     func subscribeToProbe(_ variables: [String: JSONValue]) -> AsyncThrowingStream<JSONValue, any Error> {
-        client.subscribe(endpoint: probeEndpoint, sessionId: sessionId, document: probeDocument, variables: variables)
+        client.subscribe(
+            endpoint: probeEndpoint, sessionId: sessionId, document: probeSubscription, variables: variables)
     }
 }
 
@@ -318,7 +325,7 @@ struct GraphQLTunnelTests {
         defer { await agent.stop() }
 
         let result = try await agent.client.execute(
-            endpoint: probeEndpoint, sessionId: agent.sessionId, document: probeDocument,
+            endpoint: probeEndpoint, sessionId: agent.sessionId, document: probeQuery,
             variables: ["word": .string("hello")])
 
         #expect(result == .object(["data": .object(["echo": .object(["word": .string("hello")])])]))
@@ -354,7 +361,8 @@ struct GraphQLTunnelTests {
         defer { await agent.stop() }
 
         let (elements, error) = await collect(
-            agent.client.subscribe(endpoint: "noSuchEndpoint", sessionId: agent.sessionId, document: probeDocument))
+            agent.client.subscribe(
+                endpoint: "noSuchEndpoint", sessionId: agent.sessionId, document: probeSubscription))
 
         #expect(elements.isEmpty)
         #expect(graphQLErrorCodes(of: error) == ["UNKNOWN_ENDPOINT"])

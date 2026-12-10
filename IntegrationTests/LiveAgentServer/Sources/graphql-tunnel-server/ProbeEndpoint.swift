@@ -77,6 +77,10 @@ struct ProbeEndpoint: GraphQLEndpoint {
     /// The SDL of the schema.
     let schema = "type Query { echo: String } type Subscription { event: Int }"
 
+    /// No name hints: the endpoint runs no GraphQL engine, so it has no
+    /// wrong name to correct.
+    let nameHints: [String: String] = [:]
+
     /// The streams that watch the cancellations.
     private let watchers = CancellationWatchers()
 
