@@ -25,6 +25,9 @@ import Synchronization
 /// The agent computes each page when its request arrives, and then waits at
 /// the gate of the filter of the request, when there is one. Thus a held
 /// page shows the sessions of the time of its request.
+///
+/// With ``TrashStore/Options/sessionsEndpoint``, the agent also serves the
+/// `sessions` GraphQL endpoint, which tells the changes of the sessions.
 struct TrashStubAgent: Agent {
     /// The time that the agent gives each move to the Trash.
     static let trashTime = Date(timeIntervalSince1970: 1_796_638_530)
@@ -42,6 +45,7 @@ struct TrashStubAgent: Agent {
     var extensionHandlers: ExtensionHandlers {
         var handlers = ExtensionHandlers()
         let store = store
+        store.options.sessionsEndpoint?.register(into: &handlers)
         handlers.registerTrash(
             trash: { request in
                 try store.serve(SAH.Trash.Method.trash) { try $0.moveToTrash(request.sessionId) }
@@ -73,13 +77,14 @@ struct TrashStubAgent: Agent {
     func newSession(_ params: NewSessionRequest) async throws -> NewSessionResponse {
         store.record(ClientRequestSpan.Method.newSession)
         store.addLive(SessionInfo(cwd: params.cwd, sessionId: newSessionId))
+        store.options.sessionsEndpoint?.sessionDidOpen()
         return NewSessionResponse(sessionId: newSessionId)
     }
 
     func listSessions(_ params: ListSessionsRequest) async throws -> ListSessionsResponse {
         let filter = try SAH.TrashFilter.extract(from: params.meta)
         let page = store.page(for: params, filter: filter)
-        await store.options.listGates[filter]?.wait()
+        await store.listGate(of: filter)?.wait()
         return page
     }
 
@@ -132,6 +137,10 @@ final class TrashStore: Sendable {
         /// The gate that holds the answer of each `session/list` of a filter
         /// until the test opens it, keyed by that filter.
         var listGates: [SAH.TrashFilter: UpdateGate] = [:]
+
+        /// The `sessions` GraphQL endpoint of the agent, or `nil` for an
+        /// agent with no GraphQL tunnel.
+        var sessionsEndpoint: SessionsEndpointStub?
     }
 
     /// The sessions and the record of the agent.
@@ -147,6 +156,10 @@ final class TrashStore: Sendable {
 
         /// Each `session/list` request, in arrival order.
         var listRequests: [ListSessionsRequest] = []
+
+        /// The gate that holds the answer of each `session/list` of a filter,
+        /// keyed by that filter.
+        var listGates: [SAH.TrashFilter: UpdateGate] = [:]
     }
 
     /// The cursor that each page of the Trash list gives when
@@ -169,7 +182,24 @@ final class TrashStore: Sendable {
     /// - Throws: `EncodingError` when a trash time cannot be encoded.
     init(live: [SessionInfo], trashed: [SessionInfo], options: Options = Options()) throws {
         self.options = options
-        state = Mutex(Sessions(live: live, trashed: try trashed.map(Self.stamped)))
+        state = Mutex(Sessions(live: live, trashed: try trashed.map(Self.stamped), listGates: options.listGates))
+    }
+
+    /// Gives the gate of the `session/list` answers of a filter.
+    ///
+    /// - Parameter filter: The filter of the request.
+    /// - Returns: The gate, or `nil` when the agent answers at once.
+    func listGate(of filter: SAH.TrashFilter) -> UpdateGate? {
+        state.withLock { $0.listGates[filter] }
+    }
+
+    /// Holds each later `session/list` answer of a filter at a gate.
+    ///
+    /// - Parameters:
+    ///   - filter: The filter of the requests to hold.
+    ///   - gate: The gate that the test opens.
+    func holdList(of filter: SAH.TrashFilter, at gate: UpdateGate) {
+        state.withLock { $0.listGates[filter] = gate }
     }
 
     /// The method of each request that the agent got, in arrival order.
@@ -221,6 +251,29 @@ final class TrashStore: Sendable {
     /// - Parameter info: The session.
     func addLive(_ info: SessionInfo) {
         state.withLock { $0.live.append(info) }
+    }
+
+    /// Moves a live session to the Trash behind the client, as another
+    /// client does.
+    ///
+    /// - Parameter sessionId: The session.
+    /// - Throws: `-32002` when the agent does not have the session.
+    func trashBehindTheClient(_ sessionId: SessionId) throws {
+        try state.withLock { try $0.moveToTrash(sessionId) }
+    }
+
+    /// Gives a live session a new title behind the client, as another client
+    /// does.
+    ///
+    /// - Parameters:
+    ///   - sessionId: The session.
+    ///   - title: The new title.
+    func renameBehindTheClient(_ sessionId: SessionId, to title: String) {
+        state.withLock { sessions in
+            for index in sessions.live.indices where sessions.live[index].sessionId == sessionId {
+                sessions.live[index].title = title
+            }
+        }
     }
 
     /// Moves a trashed session back to the live sessions behind the client,

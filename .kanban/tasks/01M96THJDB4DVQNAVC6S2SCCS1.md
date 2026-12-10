@@ -109,7 +109,33 @@ comments:
     - evidence: `/tmp/sah-build-remote swift test --force-resolved-versions` (one run, uncommitted review fixes) — exit 0; 1034 tests in 82 suites passed, 0 failed, 0 skipped; the only build warning is the documented mlx "missing creator" one. The build was incremental; the log of the earlier full run that followed the last source edits (s2sccs1-fix1-full.log) also shows no other build warning. The repo has no .swift-format file. The `warning FoundationModelsACPClient.client:` lines in the log are runtime logger output during the tests, not build diagnostics.
     - next: review
   timestamp: 2026-12-10T20:50:30.541187+00:00
-position_column: doing
+- actor: claude-code
+  id: 01m9gvj8489m78kbd8mybcxqa1
+  text: |-
+    ### commit — changed
+    - evidence: 9fe6f91 test(model): check that a replace applies no terminal chunk two times (local on main, not pushed)
+    - next: a person decides on the open review finding, which is BLOCKED because the bug does not reproduce: "`Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138` `completeness/invariant-propagation` — changeInPlace applies every replay update of a changed entry to the live model, not only the part the live model lacks. A terminal that grows from one chunk to two is not in `unchanged`, so its first chunk is applied again. The live engine already holds "one ", so the appended output becomes "one one two". Only the unchanged-terminal case is covered by the new test, so the fix is correct only where the terminal did not change. For a changed terminal, apply only the updates that add output beyond what the live entry already holds, or rebuild the model when a changed entry's output is not a pure extension. Add a test where an older snapshot holds one chunk and the newer snapshot holds two chunks, and assert that the bytes equal "one two" after the replace."
+  timestamp: 2026-12-10T20:50:52.168202+00:00
+- actor: claude-code
+  id: 01m9gvncj3e0gjqak1m07h747c
+  text: |-
+    ### review — findings
+    - evidence: `review sha HEAD~1..HEAD` (9fe6f91); counts: 0 new findings, 0 confirmed, 1 refuted, 7 tasks attempted, 0 failed; 5 files reviewed, 2 `.kanban/` files excluded by `.reviewignore`. Still open from 14:39: Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138 (`completeness/invariant-propagation`).
+    - prior finding: checked against the code, and its claim ("one one two") is false. `AccumulatedTerminal.replayUpdates` gives first a `terminal_update` whose `output` is a snapshot of the first piece, then one chunk for each later piece. `AccumulatedTerminal.apply` handles a snapshot with `output.replace(with:)`, not an append. `changeInPlace` filters by entry id, so it applies all updates of a changed terminal, in order, or none; the chunks never apply without the snapshot before them. An empty newer output gives no snapshot and no chunk, so nothing doubles; if the entries then differ, `wireEntries == newer.entries` is false and `replace(with:)` rebuilds. The requested test (`aReplaceOfATerminalThatGotAChunkGivesEachChunkOneTime`) and the in-place test are in 9fe6f91, which changes only a doc comment in production code; both pass in s2sccs1-fix1-red.log. I read the code and that log; I did not run the tests again. The local ACP checkout (6c676b1) has the same `Session/` sources as the pinned b0f1bda.
+    - prior finding mark: left unchecked. Rule of the review skill: "never flip checkboxes yourself — the user (or the implementer picking up the task) owns the marks." No written rule lets a review check off a finding that is verified false. It is also not one of the listed true conflicts, so the outcome is not `stuck`.
+    - next: the user (or the implementer) checks off the 14:39 item as not reproducible. Then a clean review moves the card to done. A new implement pass has no code to change for it. The card stays in review.
+  timestamp: 2026-12-10T20:52:35.011803+00:00
+- actor: claude-code
+  id: 01m9gvp1j8455j45qven6f56kr
+  text: |-
+    ### finish iteration 2 — stuck
+    - implement: stuck — finding 2 fixed; finding 1 (SessionModel+ReadOnly.swift:138) does not reproduce
+    - test: green — swift test (remote), 1034 passed
+    - commit: 9fe6f91
+    - review: findings — 0 new; 1 prior item unchecked. The reviewer verified independently that its claim is false: the first replay update of a terminal is an output snapshot that replaces the bytes.
+    - needs a person: check off the 14:39 item as not reproducible (then a clean review moves the card to done), or say what change is wanted.
+  timestamp: 2026-12-10T20:52:56.520543+00:00
+position_column: review
 position_ordinal: '80'
 title: Optional SessionUpdateBufferLimits of FoundationModelsACP, and the limits of the pending events
 ---
@@ -143,3 +169,10 @@ FoundationModelsACP 8ad82ee (2026-12-06) changes `SessionUpdateBufferLimits`: `m
 - [ ] `Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138` `completeness/invariant-propagation` — changeInPlace applies every replay update of a changed entry to the live model, not only the part the live model lacks. A terminal that grows from one chunk to two is not in `unchanged`, so its first chunk is applied again. The live engine already holds "one ", so the appended output becomes "one one two". Only the unchanged-terminal case is covered by the new test, so the fix is correct only where the terminal did not change. For a changed terminal, apply only the updates that add output beyond what the live entry already holds, or rebuild the model when a changed entry's output is not a pure extension. Add a test where an older snapshot holds one chunk and the newer snapshot holds two chunks, and assert that the bytes equal "one two" after the replace.
   - BLOCKED (2026-12-10): the bug does not reproduce. The requested test passes on unchanged cfb5581 production code. See the comments. A person must decide.
 - [x] `Tests/FoundationModelsACPClientTests/Model/SessionModelTerminalOutputTests.swift:20` `reuse/reuse` — `TerminalOutputFixtures.goodChunk` rebuilds the same terminal output chunk that the new `ReadOnlyFixtures.terminalChunk(_:)` already builds. Two fixtures for one capability drift apart: a change to the chunk shape would have to be made in both places. Use one shared helper. Either have `goodChunk` call `ReadOnlyFixtures.terminalChunk(chunkText)`, or move `terminalChunk(_:)` to a fixture both test files can reach and have both call it.
+
+## Review Findings (2026-12-10 14:51)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 5 file(s) reviewed, 2 not reviewed.
+
+> 2 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 2 file(s)

@@ -14,6 +14,9 @@ import FoundationModelsACP
 //   changes the two lists at once, and then loads again each list that the
 //   model holds. Thus each list is current, also when a refresh was in
 //   flight during the call.
+// - A change that the model did not make comes through the follow of the
+//   session changes (`ConnectionModel+SessionChanges.swift`), which loads
+//   the lists again too.
 //
 // Each request goes out through `sendRecordingAuth(_:through:)`, as the
 // requests of the session list do. The calls throw untyped errors, as each
@@ -59,6 +62,7 @@ extension ConnectionModel {
         let query = TrashListQuery(workingDirectory: cwd)
         trashListQuery = query
         try await loadTrashList(query, over: connection)
+        followSessionChanges()
     }
 
     /// Throws when the agent does not serve the Trash list.
@@ -118,18 +122,28 @@ extension ConnectionModel {
 
     // MARK: - Current lists
 
-    /// Loads again each list that the model holds, after a call that
-    /// changed the sessions of the agent.
+    /// Loads again each list that the model holds, after a change of the
+    /// sessions of the agent: a call of this model, or a change that the
+    /// agent told.
     ///
     /// The session list loads again with the working directory of its last
     /// refresh and with as many pages as it held. The Trash list loads again
     /// with its last query. Each load starts a new generation of its list,
-    /// so a page of a load that was in flight does not change the list.
+    /// so a page of a load that was in flight does not change the list. A
+    /// call that comes while another call loads waits for it.
     ///
-    /// The agent already did the work of the call. Thus a failure of a load
-    /// does not make the call fail: the model logs one warning for it, and
-    /// the list keeps the change that the call made.
+    /// The agent already did the change. Thus a failure of a load does not
+    /// make the caller fail: the model logs one warning for it, and the list
+    /// keeps the change that the caller made.
     func makeListsCurrent() async {
+        await logFailure(ofReloading: "held lists") {
+            try await self.listReloadTurns.run(for: .allHeldLists) { await self.reloadHeldLists() }
+        }
+    }
+
+    /// Loads again each list that the model holds, one after the other. A
+    /// failure of one load is logged, and does not stop the next load.
+    private func reloadHeldLists() async {
         if heldSessionList != nil, canListSessions {
             await logFailure(ofReloading: "session list") { try await self.reloadSessionList() }
         }
@@ -162,15 +176,17 @@ extension ConnectionModel {
             try await load()
         } catch {
             connectionLogger.log(
-                "ConnectionModel: the agent did the Trash call, but the load of the \(list) again failed: \(error)"
+                "ConnectionModel: the sessions of the agent changed, but the load of the \(list) again failed: \(error)"
             )
         }
     }
 
-    /// Forgets the lists of the last connection: empties
-    /// ``trashedSessions``, and forgets the queries of the two lists, so
-    /// that no call of the session Trash loads a list of the last agent.
+    /// Forgets the lists of the last connection: stops the follow of the
+    /// session changes, empties ``trashedSessions``, and forgets the queries
+    /// of the two lists, so that no call of the session Trash loads a list of
+    /// the last agent.
     func forgetListsOfTheLastConnection() {
+        stopFollowingSessionChanges()
         heldSessionList = nil
         trashListQuery = nil
         trashListGeneration += 1

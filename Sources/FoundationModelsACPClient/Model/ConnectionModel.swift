@@ -51,7 +51,10 @@ public final class ConnectionModel {
     /// in page order. ``refreshSessions(cwd:)`` replaces the list,
     /// ``loadMoreSessions()`` appends to it, ``deleteSession(_:)`` removes
     /// an item, and a `session_info_update` of an open session patches its
-    /// item.
+    /// item. With an agent that has the session Trash and the `sessions`
+    /// GraphQL endpoint, the model loads the list again after a change that
+    /// it did not make, for example a trash or a rename by another client.
+    /// The agent serves that endpoint only while it has a live session.
     ///
     /// The list holds one item for each session id. When a page gives a
     /// session id that the list already holds, the new item replaces the
@@ -80,7 +83,8 @@ public final class ConnectionModel {
     /// The trashed sessions that the last ``refreshTrashedSessions(cwd:)``
     /// gave, in list order, with the time of each move to the Trash.
     /// ``trashSession(_:)``, ``putBackSession(_:)`` and ``emptyTrash(_:)``
-    /// keep it current.
+    /// keep it current. The model also loads it again after a change that it
+    /// did not make, as it does for ``sessions``.
     ///
     /// The list holds one item for each session id. It is empty until the
     /// first ``refreshTrashedSessions(cwd:)``, and each new connection
@@ -96,6 +100,21 @@ public final class ConnectionModel {
     /// local change of the list change it, so a refresh whose pages started
     /// in an earlier generation does not change ``trashedSessions``.
     @ObservationIgnored var trashListGeneration = 0
+
+    /// The task that follows the session changes of the agent, or `nil` when
+    /// none runs. ``followSessionChanges()`` starts it, and each new
+    /// connection cancels it.
+    var sessionChangesFollow: Task<Void, Never>?
+
+    /// The number of sessions that the agent opened for this model. The
+    /// follow of the session changes reads it before and after it asks for
+    /// the endpoints, so a session that opens in that time is not missed.
+    @ObservationIgnored var openedSessionCount = 0
+
+    /// The queue that runs the loads of the held lists one after the other. A
+    /// load that started while another load ran would count the pages of a
+    /// list that is only partly loaded, and so make the list shorter.
+    @ObservationIgnored let listReloadTurns = KeyedTurnQueue<HeldListsTurn>()
 
     /// The answer of the agent to the last `initialize` of the open
     /// connection, or `nil` before ``initialize(_:)`` succeeds. Each new
