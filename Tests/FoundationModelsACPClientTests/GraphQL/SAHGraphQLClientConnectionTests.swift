@@ -89,7 +89,6 @@ private struct TunnelConnection {
 /// - Returns: The stream of the subscription.
 private func subscribeToChanges(on client: SAHGraphQLClient) -> AsyncThrowingStream<JSONValue, any Error> {
     client.subscribe(
-        endpoint: "kanban",
         sessionId: sessionId,
         document: changesSubscription,
         variables: changesVariables,
@@ -173,16 +172,16 @@ private struct RecordedTunnelConnection {
     }
 }
 
-/// The endpoint of the `initialize` answer in the tests of the SAH object. It
-/// is not in the `_sah/graphql/endpoints` answer, so a test can tell the two
-/// lists apart.
+/// The endpoint `sah` of the `initialize` answer in the tests of the SAH
+/// object: one group, and so another version than the endpoint of the
+/// `_sah/graphql/endpoints` answer, so a test can tell the two lists apart.
 private let initializeEndpoint = SAH.GraphQL.Endpoint(
-    name: "kanban", version: "1", scope: .sessionFolder, schema: "type Query { x: Int }")
+    name: SAH.GraphQL.oneEndpointName, version: "kanban:1", schema: "type Query { kanban: Int }",
+    groups: [SAHEndpointFixtures.kanbanGroup])
 
 /// The only endpoint of the `_sah/graphql/endpoints` answer in the tests of
 /// the SAH object: the live list of the agent.
-private let requestEndpoint = SAH.GraphQL.Endpoint(
-    name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }")
+private let requestEndpoint = SAHEndpointFixtures.wireEndpoint
 
 @MainActor
 @Suite("SAHGraphQLClient over an ACP connection")
@@ -193,7 +192,6 @@ struct SAHGraphQLClientConnectionTests {
         defer { await tunnel.model.disconnect() }
 
         let answer = try await tunnel.client.execute(
-            endpoint: "kanban",
             sessionId: sessionId,
             document: boardQuery,
             variables: ["id": .string("board-1")],
@@ -202,7 +200,6 @@ struct SAHGraphQLClientConnectionTests {
 
         #expect(answer == .object(["data": .object(["board": .object(["name": .string("Work")])])]))
         let expected = SAH.GraphQL.ExecuteRequest(
-            endpoint: "kanban",
             sessionId: sessionId,
             query: boardQuery,
             variables: .object(["id": .string("board-1")]),
@@ -216,7 +213,7 @@ struct SAHGraphQLClientConnectionTests {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, executeResult: result) }
         defer { await tunnel.model.disconnect() }
 
-        let answer = try await tunnel.client.execute(endpoint: "kanban", sessionId: nil, document: boardQuery)
+        let answer = try await tunnel.client.execute(sessionId: nil, document: boardQuery)
 
         #expect(answer == .object(["errors": .array(cursorExpiredErrors)]))
     }
@@ -226,41 +223,35 @@ struct SAHGraphQLClientConnectionTests {
         await tunnel.model.disconnect()
 
         await #expect(throws: SAHGraphQLError.connectionClosed) {
-            try await tunnel.client.execute(endpoint: "kanban", sessionId: sessionId, document: boardQuery)
+            try await tunnel.client.execute(sessionId: sessionId, document: boardQuery)
         }
         #expect(tunnel.agent.executeRequests.elements.isEmpty)
     }
 
     @Test func endpointsGivesTheListOfTheAgent() async throws {
-        let list = [
-            SAH.GraphQL.Endpoint(name: "kanban", version: "1", scope: .sessionFolder, schema: "type Query { x: Int }"),
-            SAH.GraphQL.Endpoint(name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }"),
-        ]
+        let list = [SAHEndpointFixtures.wireEndpoint]
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, endpointList: list) }
         defer { await tunnel.model.disconnect() }
 
         let endpoints = try await tunnel.client.endpoints()
 
-        #expect(
-            endpoints == [
-                SAHGraphQLClient.Endpoint(
-                    name: "kanban", version: "1", scope: .sessionFolder, schema: "type Query { x: Int }"),
-                SAHGraphQLClient.Endpoint(name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }"),
-            ])
+        #expect(endpoints == [SAHEndpointFixtures.clientEndpoint])
     }
 
-    @Test func endpointsLeavesOutAnEndpointWithAScopeThatTheClientDoesNotKnow() async throws {
-        let list = [
-            SAH.GraphQL.Endpoint(
-                name: "future", version: "1", scope: SAH.GraphQL.Scope(rawValue: "galaxy"), schema: "type Query { z: Int }"),
-            SAH.GraphQL.Endpoint(name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }"),
-        ]
-        let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, endpointList: list) }
+    /// The client does not check the scope of a group: the server checks it
+    /// for each call. So a group with a scope that this library does not
+    /// know stays in the list, with its scope as the wire gave it.
+    @Test func endpointsKeepsAGroupWithAScopeThatTheClientDoesNotKnow() async throws {
+        let endpoint = SAH.GraphQL.Endpoint(
+            name: SAH.GraphQL.oneEndpointName, version: "future:1,settings:2",
+            schema: "type Query { future: Int settings: Int }",
+            groups: [SAHEndpointFixtures.futureGroup, SAHEndpointFixtures.settingsGroup])
+        let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, endpointList: [endpoint]) }
         defer { await tunnel.model.disconnect() }
 
         let endpoints = try await tunnel.client.endpoints()
 
-        #expect(endpoints.map(\.name) == ["settings"])
+        #expect(endpoints.map(\.groups) == [[SAHEndpointFixtures.futureGroup, SAHEndpointFixtures.settingsGroup]])
     }
 
     @Test func endpointsWithASAHObjectSendsTheRequestAndGivesTheLiveList() async throws {
@@ -270,11 +261,7 @@ struct SAHGraphQLClientConnectionTests {
 
         let endpoints = try await tunnel.client.endpoints()
 
-        #expect(
-            endpoints == [
-                SAHGraphQLClient.Endpoint(
-                    name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }")
-            ])
+        #expect(endpoints == [SAHEndpointFixtures.clientEndpoint])
         #expect(tunnel.sentMethods.contains(SAH.GraphQL.Method.endpoints))
     }
 
@@ -284,11 +271,7 @@ struct SAHGraphQLClientConnectionTests {
 
         let endpoints = try await tunnel.client.endpoints()
 
-        #expect(
-            endpoints == [
-                SAHGraphQLClient.Endpoint(
-                    name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }")
-            ])
+        #expect(endpoints == [SAHEndpointFixtures.clientEndpoint])
         #expect(tunnel.sentMethods.contains(SAH.GraphQL.Method.endpoints))
     }
 
@@ -314,7 +297,6 @@ struct SAHGraphQLClientConnectionTests {
         let requests = tunnel.agent.subscribeRequests.elements
         #expect(requests.count == subscriptionCount)
         let request = try #require(requests.first)
-        #expect(request.endpoint == "kanban")
         #expect(request.sessionId == sessionId)
         #expect(request.query == changesSubscription)
         #expect(request.variables == .object(changesVariables))

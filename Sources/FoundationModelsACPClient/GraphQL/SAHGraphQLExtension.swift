@@ -44,8 +44,7 @@ struct SAHGraphQLExtension: ClientModelExtension {
         private(set) var sah: SAH.InitializeMeta?
 
         /// The GraphQL endpoints of ``sah``, in the form of the client. The
-        /// list is empty when ``sah`` is `nil`. The list leaves out each
-        /// endpoint whose scope the client does not know.
+        /// list is empty when ``sah`` is `nil`.
         private(set) var graphQLEndpoints: [SAHGraphQLClient.Endpoint] = []
 
         /// The diagnostic sink of the connection; never stdout.
@@ -66,14 +65,12 @@ struct SAHGraphQLExtension: ClientModelExtension {
         ///
         /// When `_meta.sah` is present but is not a valid SAH object, the
         /// call logs one diagnostic. A `null` member is the same as no
-        /// member. The call logs one diagnostic for each endpoint whose
-        /// scope the client does not know.
+        /// member.
         ///
         /// - Parameter response: The answer of the agent.
         func keepSAHObject(of response: InitializeResponse) {
             sah = sahObject(in: response)
-            graphQLEndpoints = SAHGraphQLClient.Endpoint.clientEndpoints(
-                of: sah?.graphql ?? [], logger: connectionLogger)
+            graphQLEndpoints = (sah?.graphql ?? []).map(SAHGraphQLClient.Endpoint.init)
         }
 
         /// Gives the SAH object in `_meta.sah` of an `initialize` answer.

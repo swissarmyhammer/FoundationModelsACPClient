@@ -4,8 +4,11 @@ import FoundationModelsACP
 ///
 /// The client models of an app read the server state through this type. It
 /// sends a GraphQL document string, its variables and its operation name to
-/// one named endpoint of the server, and it gives the JSON result. It does not
-/// parse GraphQL, and it does not link a GraphQL engine (D79).
+/// the one endpoint of the server, `sah` (``SAH/GraphQL/oneEndpointName``),
+/// and it gives the JSON result. A request names no endpoint: each root field
+/// of the composed schema of `sah` is a group, and the server checks the
+/// scope of each group. The client does not parse GraphQL, and it does not
+/// link a GraphQL engine (D79).
 ///
 /// Make it over the ACP connection of a ``ConnectionModel``
 /// (``init(connection:)``), which sends the `_sah/graphql/*` messages to the
@@ -15,27 +18,23 @@ import FoundationModelsACP
 /// initializers, so the client models and the views do not change when the
 /// stub handler changes to the ACP connection.
 ///
-/// The endpoints come from two places:
+/// The endpoint list comes from two places:
 ///
 /// - ``ConnectionModel/sah`` and ``ConnectionModel/graphQLEndpoints`` hold
-///   the agent-level endpoints that the agent sent in `_meta.sah` of the
-///   `initialize` answer. A UI can observe them. They do not change until the
-///   next `initialize`, and they do not hold the endpoints of a session.
+///   the list that the agent sent in `_meta.sah` of the `initialize` answer.
+///   A UI can observe them. They do not change until the next `initialize`.
 /// - ``endpoints()`` gives the live list of the agent. It always sends
-///   `_sah/graphql/endpoints`, so the list also holds the endpoints that the
-///   tools of an open session add, for example `kanban`.
+///   `_sah/graphql/endpoints`, so the groups and the version of `sah` are the
+///   ones of now.
 public final class SAHGraphQLClient: Sendable {
-    /// One GraphQL operation for one endpoint of the server.
+    /// One GraphQL operation for the one endpoint of the server.
     public struct Request: Hashable, Sendable {
-        /// The name of the endpoint, for example `kanban`.
-        public var endpoint: String
-
-        /// The session that selects the data of the endpoint, or `nil` for no
-        /// session. For an endpoint with the session folder as its scope, the
+        /// The session that selects the data of the call, or `nil` for no
+        /// session. For a group with the session folder as its scope, the
         /// folder of this session selects the data, and the server refuses a
-        /// call with no session. An endpoint with the server as its scope
-        /// accepts a call with no session. The client sends the value that
-        /// the caller gives, and does not check it.
+        /// call with no session. A group with the server as its scope accepts
+        /// a call with no session. The client sends the value that the caller
+        /// gives, and does not check it.
         public var sessionId: SessionId?
 
         /// The GraphQL document.
@@ -51,20 +50,17 @@ public final class SAHGraphQLClient: Sendable {
         /// Makes a request.
         ///
         /// - Parameters:
-        ///   - endpoint: The name of the endpoint.
-        ///   - sessionId: The session that selects the data of the endpoint,
-        ///     or `nil` for no session.
+        ///   - sessionId: The session that selects the data of the call, or
+        ///     `nil` for no session.
         ///   - document: The GraphQL document.
         ///   - variables: The variables of the operation.
         ///   - operationName: The operation in the document to run.
         public init(
-            endpoint: String,
             sessionId: SessionId?,
             document: String,
             variables: [String: JSONValue] = [:],
             operationName: String? = nil
         ) {
-            self.endpoint = endpoint
             self.sessionId = sessionId
             self.document = document
             self.variables = variables
@@ -72,41 +68,49 @@ public final class SAHGraphQLClient: Sendable {
         }
     }
 
-    /// One endpoint that the server gives.
+    /// One endpoint that the server gives: the server lists one, `sah`
+    /// (``SAH/GraphQL/oneEndpointName``).
     public struct Endpoint: Hashable, Sendable {
-        /// What selects the data of an endpoint.
-        public enum Scope: Hashable, Sendable {
-            /// The folder of the session of a request selects the data.
-            case sessionFolder
-
-            /// The endpoint has one set of data for the whole server.
-            case server
-        }
-
-        /// The name of the endpoint, for example `kanban`.
+        /// The name of the endpoint: `sah`.
         public var name: String
 
-        /// The version of the schema of the endpoint.
+        /// The version of the composed schema of the endpoint, for example
+        /// `agents:3,kanban:2`. The value is opaque text; see
+        /// `SAH.GraphQL.Endpoint.version`.
         public var version: String
 
-        /// The scope of the data of the endpoint.
-        public var scope: Scope
-
-        /// The schema of the endpoint, in SDL.
+        /// The composed schema of the endpoint, in SDL.
         public var schema: String
+
+        /// The groups of the composed schema: one for each root field, each
+        /// with its scope, in the order of the server.
+        ///
+        /// The scope of a group is open text on the wire. The client does
+        /// not check it: the server checks the scope of each group of a call.
+        public var groups: [SAH.GraphQL.Group]
 
         /// Makes an endpoint.
         ///
         /// - Parameters:
         ///   - name: The name of the endpoint.
-        ///   - version: The version of the schema.
-        ///   - scope: The scope of the data.
-        ///   - schema: The schema, in SDL.
-        public init(name: String, version: String, scope: Scope, schema: String) {
+        ///   - version: The version of the composed schema.
+        ///   - schema: The composed schema, in SDL.
+        ///   - groups: The groups of the composed schema.
+        public init(name: String, version: String, schema: String, groups: [SAH.GraphQL.Group]) {
             self.name = name
             self.version = version
-            self.scope = scope
             self.schema = schema
+            self.groups = groups
+        }
+
+        /// Makes the endpoint of the client for one endpoint of the wire.
+        ///
+        /// The answer of `_sah/graphql/endpoints` and `_meta.sah` of the
+        /// `initialize` answer both use this conversion.
+        ///
+        /// - Parameter endpoint: The endpoint of the wire.
+        init(_ endpoint: SAH.GraphQL.Endpoint) {
+            self.init(name: endpoint.name, version: endpoint.version, schema: endpoint.schema, groups: endpoint.groups)
         }
     }
 
@@ -141,10 +145,11 @@ public final class SAHGraphQLClient: Sendable {
 
     /// Runs a query or a mutation (`_sah/graphql/execute`).
     ///
+    /// The operation runs on the one endpoint of the server.
+    ///
     /// - Parameters:
-    ///   - endpoint: The name of the endpoint.
-    ///   - sessionId: The session that selects the data of the endpoint, or
-    ///     `nil` for no session. See ``Request/sessionId``.
+    ///   - sessionId: The session that selects the data of the call, or `nil`
+    ///     for no session. See ``Request/sessionId``.
     ///   - document: The GraphQL document.
     ///   - variables: The variables of the operation.
     ///   - operationName: The operation in the document to run.
@@ -154,7 +159,6 @@ public final class SAHGraphQLClient: Sendable {
     ///   open or the connection closes before the result, a `RequestError`
     ///   when the agent refuses the request, or an error of the stub handler.
     public func execute(
-        endpoint: String,
         sessionId: SessionId?,
         document: String,
         variables: [String: JSONValue] = [:],
@@ -162,7 +166,6 @@ public final class SAHGraphQLClient: Sendable {
     ) async throws -> JSONValue {
         try await backend.execute(
             Request(
-                endpoint: endpoint,
                 sessionId: sessionId,
                 document: document,
                 variables: variables,
@@ -171,7 +174,8 @@ public final class SAHGraphQLClient: Sendable {
         )
     }
 
-    /// Starts a subscription (`_sah/graphql/subscribe`).
+    /// Starts a subscription (`_sah/graphql/subscribe`) on the one endpoint
+    /// of the server.
     ///
     /// Each element is one GraphQL result of `_sah/graphql/next`, in the
     /// order that the server sends them. The client gives each new
@@ -199,14 +203,13 @@ public final class SAHGraphQLClient: Sendable {
     ///   client sends no unsubscribe.
     ///
     /// - Parameters:
-    ///   - endpoint: The name of the endpoint.
-    ///   - sessionId: The session that selects the data of the endpoint.
+    ///   - sessionId: The session that selects the data of the call, or `nil`
+    ///     for no session. See ``Request/sessionId``.
     ///   - document: The GraphQL document.
     ///   - variables: The variables of the operation.
     ///   - operationName: The operation in the document to run.
     /// - Returns: The stream of the GraphQL results.
     public func subscribe(
-        endpoint: String,
         sessionId: SessionId?,
         document: String,
         variables: [String: JSONValue] = [:],
@@ -214,7 +217,6 @@ public final class SAHGraphQLClient: Sendable {
     ) -> AsyncThrowingStream<JSONValue, any Error> {
         backend.subscribe(
             Request(
-                endpoint: endpoint,
                 sessionId: sessionId,
                 document: document,
                 variables: variables,
@@ -225,16 +227,11 @@ public final class SAHGraphQLClient: Sendable {
 
     /// Lists the endpoints of the server (`_sah/graphql/endpoints`).
     ///
-    /// The list is the live list of the agent. Over an ACP connection, the
-    /// call always sends `_sah/graphql/endpoints`, also when
-    /// ``ConnectionModel/sah`` is set. Thus the list holds the agent-level
-    /// endpoints and the endpoints that the tools of each open session add.
-    /// ``ConnectionModel/graphQLEndpoints`` holds only the agent-level
-    /// endpoints of the `initialize` answer.
-    ///
-    /// Over an ACP connection, the list leaves out each endpoint whose scope
-    /// the client does not know, and the connection logs one diagnostic for
-    /// it.
+    /// The list is the live list of the agent: the one endpoint `sah`, with
+    /// its version and its groups of now. Over an ACP connection, the call
+    /// always sends `_sah/graphql/endpoints`, also when
+    /// ``ConnectionModel/sah`` is set. ``ConnectionModel/graphQLEndpoints``
+    /// holds the list of the `initialize` answer.
     ///
     /// - Returns: The endpoints.
     /// - Throws: ``SAHGraphQLError/connectionClosed`` when no connection is

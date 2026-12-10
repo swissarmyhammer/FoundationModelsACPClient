@@ -108,24 +108,22 @@ public final class ConnectionModel {
     ///
     /// It is `nil` before ``initialize(_:)`` succeeds, and when the answer has
     /// no valid `_meta.sah`. Each new connection sets it back to `nil`.
-    /// ``graphQLEndpoints`` holds its endpoints: the agent-level endpoints at
-    /// connect. For the live list, which also holds the endpoints of each
-    /// open session, use ``SAHGraphQLClient/endpoints()``.
+    /// ``graphQLEndpoints`` holds its endpoints at connect: the one endpoint
+    /// `sah`. For the live list, with the groups and the version of now, use
+    /// ``SAHGraphQLClient/endpoints()``.
     ///
     /// The built-in SAH extension of the connection keeps it.
     public var sah: SAH.InitializeMeta? {
         extensionState(SAHGraphQLExtension.self)?.sah
     }
 
-    /// The GraphQL endpoints of ``sah``, in the form of the client: the
-    /// agent-level endpoints at connect. The list is empty when ``sah`` is
-    /// `nil`.
+    /// The GraphQL endpoints of ``sah``, in the form of the client: the one
+    /// endpoint `sah` at connect, with its groups. The list is empty when
+    /// ``sah`` is `nil`.
     ///
-    /// The list does not change until the next ``initialize(_:)``, and it does
-    /// not hold the endpoints that the tools of a session add, for example
-    /// `kanban`. ``SAHGraphQLClient/endpoints()`` gives the live list. The
-    /// list leaves out each endpoint whose scope the client does not know,
-    /// and the model logs one diagnostic for it.
+    /// The list does not change until the next ``initialize(_:)``. The groups
+    /// and the version of the endpoint can change after it:
+    /// ``SAHGraphQLClient/endpoints()`` gives the live list.
     ///
     /// The built-in SAH extension of the connection keeps it.
     public var graphQLEndpoints: [SAHGraphQLClient.Endpoint] {

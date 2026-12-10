@@ -7,12 +7,13 @@ import Testing
 
 import FoundationModelsACPClient
 
-// The tests of `SAHGraphQLEndpoint`: one endpoint of the server as a
-// `GraphQLEndpoint`, over the `_sah/graphql/*` tunnel of a connection.
+// The tests of `SAHGraphQLEndpoint`: the one endpoint of the server, `sah`, as
+// a `GraphQLEndpoint`, over the `_sah/graphql/*` tunnel of a connection.
 //
 // The kanban tests connect a `ConnectionModel` to an `EndpointTunnelAgent` in
 // this process, over `InMemoryTransport.pair()`. The agent serves a real
-// `KanbanGraph` over a new board in a temporary folder. Each test sends one
+// `KanbanGraph` over a new board in a temporary folder, as the one group of
+// its endpoint `sah`. Each test sends one
 // document through the tunnel endpoint and the same document to the
 // `KanbanGraph` directly, and compares the two JSON texts. The other tests
 // use the `GraphQLTunnelStubAgent`. No wait reads a clock or polls.
@@ -20,8 +21,8 @@ import FoundationModelsACPClient
 /// The session of each request.
 private let sessionId = SessionId(rawValue: "session-1")
 
-/// The name of the kanban endpoint.
-private let kanbanEndpoint = "kanban"
+/// The Swift package that owns the kanban group.
+private let kanbanOwner = "FoundationModelsKanban"
 
 /// The mutation that makes the board.
 private let initBoardMutation = "mutation InitBoard($input: InitBoardInput!) { initBoard(input: $input) { id } }"
@@ -85,7 +86,7 @@ private struct KanbanTunnel {
         }
         let made = ThreadSafeBuffer<EndpointTunnelAgent>()
         let model = await InProcessAgent.makeConnection { connection in
-            let agent = EndpointTunnelAgent(connection: connection, endpoint: graph, viewer: viewer)
+            let agent = EndpointTunnelAgent(connection: connection, endpoint: graph, owner: kanbanOwner, viewer: viewer)
             made.append(agent)
             return agent
         }
@@ -103,12 +104,12 @@ private struct KanbanTunnel {
         }
     }
 
-    /// The kanban endpoint of the session, through the tunnel.
+    /// The endpoint `sah` of the session, through the tunnel.
     ///
     /// - Returns: The endpoint.
-    /// - Throws: The error of ``SAHGraphQLClient/endpoint(named:sessionId:)``.
+    /// - Throws: The error of ``SAHGraphQLClient/endpoint(sessionId:)``.
     func tunnelEndpoint() async throws -> SAHGraphQLEndpoint {
-        try await client.endpoint(named: kanbanEndpoint, sessionId: sessionId)
+        try await client.endpoint(sessionId: sessionId)
     }
 
     /// Closes the connection and the endpoint, and removes the folder.
@@ -169,17 +170,33 @@ private func errorCodes(in text: String) -> [String] {
 @MainActor
 @Suite("SAHGraphQLEndpoint over an ACP connection")
 struct SAHGraphQLEndpointTests {
-    @Test func theEndpointHasTheNameVersionScopeAndSchemaOfTheServer() async throws {
+    @Test func theEndpointHasTheNameVersionSchemaAndGroupsOfTheServer() async throws {
         let tunnel = try await KanbanTunnel.make()
         defer { await tunnel.close() }
 
         let endpoint = try await tunnel.tunnelEndpoint()
 
-        #expect(endpoint.name == tunnel.graph.name)
-        #expect(endpoint.version == tunnel.graph.version)
-        #expect(endpoint.scope == .sessionFolder)
+        #expect(endpoint.name == SAH.GraphQL.oneEndpointName)
+        #expect(endpoint.version == "kanban:\(tunnel.graph.version)")
+        #expect(endpoint.version == tunnel.agent.oneEndpoint.version)
         #expect(endpoint.schema == tunnel.graph.schema)
+        #expect(
+            endpoint.groups == [
+                SAH.GraphQL.Group(
+                    name: tunnel.graph.name, scope: .sessionFolder, owner: kanbanOwner, version: tunnel.graph.version)
+            ])
         #expect(endpoint.sessionId == sessionId)
+    }
+
+    /// Each group has its own scope, and the server checks it, so the
+    /// endpoint states the scope of the composed endpoint of the host.
+    @Test func theEndpointStatesTheServerScope() async throws {
+        let tunnel = try await KanbanTunnel.make()
+        defer { await tunnel.close() }
+
+        let endpoint = try await tunnel.tunnelEndpoint()
+
+        #expect(endpoint.scope == .server)
     }
 
     /// The gate of the agent corrects the names of each call through the
@@ -237,12 +254,15 @@ struct SAHGraphQLEndpointTests {
         #expect(tunnelEvent == directEvent)
     }
 
-    @Test func anUnknownNameThrowsUnknownEndpoint() async throws {
-        let tunnel = try await KanbanTunnel.make()
-        defer { await tunnel.close() }
+    @Test func aServerWithNoEndpointSahThrowsUnknownEndpoint() async throws {
+        let other = SAH.GraphQL.Endpoint(
+            name: "kanban", version: "kanban:1", schema: "type Query { kanban: Int }",
+            groups: [SAHEndpointFixtures.kanbanGroup])
+        let (model, _) = try await connectStub { GraphQLTunnelStubAgent(connection: $0, endpointList: [other]) }
+        defer { await model.disconnect() }
 
-        await #expect(throws: SAHGraphQLEndpointError.unknownEndpoint(name: "noSuchEndpoint")) {
-            try await tunnel.client.endpoint(named: "noSuchEndpoint", sessionId: sessionId)
+        await #expect(throws: SAHGraphQLEndpointError.unknownEndpoint(name: SAH.GraphQL.oneEndpointName)) {
+            try await SAHGraphQLClient(connection: model).endpoint(sessionId: sessionId)
         }
     }
 
@@ -281,42 +301,31 @@ struct SAHGraphQLEndpointTests {
         #expect(actor["name"] != .string("tester"))
     }
 
-    @Test func anEndpointWithTheServerScopeSendsNoSession() async throws {
-        let list = [SAH.GraphQL.Endpoint(name: "settings", version: "2", scope: .server, schema: "type Query { y: Int }")]
-        let result = SAH.GraphQL.ExecutionResult(data: .object(["y": .number(1)]))
+    @Test func anEndpointWithNoSessionSendsNoSession() async throws {
+        let list = [SAHEndpointFixtures.wireEndpoint]
+        let result = SAH.GraphQL.ExecutionResult(data: .object(["settings": .number(1)]))
         let (model, agent) = try await connectStub {
             GraphQLTunnelStubAgent(connection: $0, executeResult: result, endpointList: list)
         }
         defer { await model.disconnect() }
 
-        let endpoint = try await SAHGraphQLClient(connection: model).endpoint(named: "settings", sessionId: sessionId)
-        let answer = try await endpoint.execute(query: "{ y }", variables: [:], operationName: nil, viewer: nil)
+        let endpoint = try await SAHGraphQLClient(connection: model).endpoint(sessionId: nil)
+        let answer = try await endpoint.execute(query: "{ settings }", variables: [:], operationName: nil, viewer: nil)
 
-        #expect(endpoint.scope == .server)
         #expect(endpoint.sessionId == nil)
-        #expect(answer == #"{"data":{"y":1}}"#)
+        #expect(answer == #"{"data":{"settings":1}}"#)
         #expect(agent.executeRequests.elements.map(\.sessionId) == [nil])
     }
 
-    @Test func anEndpointWithTheSessionFolderScopeAndNoSessionThrowsMissingSession() async throws {
-        let list = [SAH.GraphQL.Endpoint(name: "kanban", version: "2", scope: .sessionFolder, schema: "type Query { x: Int }")]
-        let (model, _) = try await connectStub { GraphQLTunnelStubAgent(connection: $0, endpointList: list) }
-        defer { await model.disconnect() }
-
-        await #expect(throws: SAHGraphQLEndpointError.missingSession(endpoint: "kanban")) {
-            try await SAHGraphQLClient(connection: model).endpoint(named: "kanban")
-        }
-    }
-
     @Test func anErrorNotificationGivesOneLastResponseWithTheErrors() async throws {
-        let list = [SAH.GraphQL.Endpoint(name: "kanban", version: "2", scope: .sessionFolder, schema: "type Query { x: Int }")]
+        let list = [SAHEndpointFixtures.wireEndpoint]
         let event = SAH.GraphQL.ExecutionResult(data: .object(["changes": .object(["cursor": .string("c/1")])]))
         let script = GraphQLSubscriptionScript(events: [event], end: .error(cursorExpiredErrors))
         let (model, _) = try await connectStub {
             GraphQLTunnelStubAgent(connection: $0, endpointList: list, subscription: script)
         }
         defer { await model.disconnect() }
-        let endpoint = try await SAHGraphQLClient(connection: model).endpoint(named: "kanban", sessionId: sessionId)
+        let endpoint = try await SAHGraphQLClient(connection: model).endpoint(sessionId: sessionId)
 
         let (elements, error) = try await endpoint.subscribe(
             query: changesSubscription, variables: ["after": "c/0"], operationName: nil, viewer: nil

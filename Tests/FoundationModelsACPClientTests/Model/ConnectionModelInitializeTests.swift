@@ -125,27 +125,26 @@ enum InitializeFixtures {
 
 /// The fixtures of the `_meta.sah` tests of the initialize answer.
 enum SAHMetaFixtures {
-    /// An endpoint with a scope that the client knows.
-    static let knownEndpoint = SAH.GraphQL.Endpoint(
-        name: "kanban", version: "1", scope: .sessionFolder, schema: "type Query { board: Int }")
+    /// The groups of ``endpoint``: one with a scope that the client knows,
+    /// and one with a scope that it does not know.
+    static let groups = [SAHEndpointFixtures.futureGroup, SAHEndpointFixtures.kanbanGroup]
 
-    /// An endpoint with a scope that the client does not know.
-    static let unknownScopeEndpoint = SAH.GraphQL.Endpoint(
-        name: "future", version: "1", scope: SAH.GraphQL.Scope(rawValue: "galaxy"), schema: "type Query { z: Int }")
+    /// The one endpoint `sah` of the agent.
+    static let endpoint = SAH.GraphQL.Endpoint(
+        name: SAH.GraphQL.oneEndpointName, version: "future:1,kanban:1", schema: "type Query { future: Int kanban: Int }",
+        groups: groups)
 
-    /// The client form of ``knownEndpoint``.
-    static let knownClientEndpoint = SAHGraphQLClient.Endpoint(
-        name: "kanban", version: "1", scope: .sessionFolder, schema: "type Query { board: Int }")
+    /// The client form of ``endpoint``: each group stays, also the group
+    /// whose scope the client does not know.
+    static let clientEndpoint = SAHGraphQLClient.Endpoint(
+        name: SAH.GraphQL.oneEndpointName, version: "future:1,kanban:1", schema: "type Query { future: Int kanban: Int }",
+        groups: groups)
 
-    /// The SAH object of an agent with ``knownEndpoint`` and
-    /// ``unknownScopeEndpoint``.
-    static let meta = SAH.InitializeMeta(graphql: [knownEndpoint, unknownScopeEndpoint])
+    /// The SAH object of an agent with ``endpoint``.
+    static let meta = SAH.InitializeMeta(graphql: [endpoint])
 
     /// A `_meta` whose `sah` member is not a valid SAH object.
     static let malformedMeta: JSONValue = .object([SAH.metaKey: .string("not an object")])
-
-    /// The text in the diagnostic of an endpoint that the client leaves out.
-    static let leftOutDiagnostic = "left out the endpoint \"future\""
 
     /// The text in the diagnostic of a `_meta.sah` that is not valid.
     static let malformedDiagnostic = "_meta.sah"
@@ -441,17 +440,14 @@ struct ConnectionModelInitializeTests {
 
     // MARK: - The SAH object of the initialize answer
 
-    @Test func anInitializeWithSAHMetaKeepsTheSAHObjectAndEachKnownEndpoint() async throws {
-        let messages = ThreadSafeBuffer<String>()
-        let connected = await SAHMetaFixtures.connect(
-            initializeMeta: try SAHMetaFixtures.meta.inject(into: nil), messages: messages)
+    @Test func anInitializeWithSAHMetaKeepsTheSAHObjectAndItsEndpointWithEachGroup() async throws {
+        let connected = await SAHMetaFixtures.connect(initializeMeta: try SAHMetaFixtures.meta.inject(into: nil))
         defer { await connected.model.disconnect() }
 
         try await connected.initialize()
 
         #expect(connected.model.sah == SAHMetaFixtures.meta)
-        #expect(connected.model.graphQLEndpoints == [SAHMetaFixtures.knownClientEndpoint])
-        #expect(messages.elements.filter { $0.contains(SAHMetaFixtures.leftOutDiagnostic) }.count == 1)
+        #expect(connected.model.graphQLEndpoints == [SAHMetaFixtures.clientEndpoint])
     }
 
     @Test func anInitializeWithSAHMetaReportsTheChangeOfTheEndpoints() async throws {

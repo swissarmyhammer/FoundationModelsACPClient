@@ -7,9 +7,11 @@ import Testing
 // the real GraphQL tunnel (`GraphQLTunnel`) of FoundationModelsACPAgent.
 //
 // The agent is `RoutedACPAgent` in the `graphql-tunnel-server` process, over
-// its stdio. It uses the stub model path, so it loads no model. A host tool
-// gives each session the small `probe` endpoint of that server (the
-// `ProbeEndpoint` of the `LiveAgentServer` package):
+// its stdio. It uses the stub model path, so it loads no model. The agent
+// lists one endpoint, `sah`: its composed schema, with one group for each
+// root field. Each call runs on it, and names no endpoint. A host tool gives
+// each session the group `probe` (the small `ProbeEndpoint` of the
+// `LiveAgentServer` package):
 //
 // - `execute` gives `{"data":{"echo":<the variables>}}`.
 // - `subscribe` gives `{"data":{"event":1}}` and the next numbers, as many as
@@ -18,9 +20,10 @@ import Testing
 //   and then `{"data":{"cancelled":true}}` each time the server cancels
 //   another stream of the endpoint.
 //
-// Another host tool gives the `kanban` endpoint (`KanbanGraph`) over the
-// board of the workspace. The kanban tests reach it as a `GraphQLEndpoint`
-// with `SAHGraphQLClient.endpoint(named:sessionId:)`.
+// Another host tool gives the group `kanban` (`KanbanGraph`) over the board
+// of the workspace. The kanban tests reach the endpoint `sah` as a
+// `GraphQLEndpoint` with `SAHGraphQLClient.endpoint(sessionId:)`, and select
+// the group with its root field, for example `{ kanban { board { name } } }`.
 //
 // The tests use the public API of the library only. No wait reads a clock or
 // polls: each wait reads a stream, and the close of the connection ends each
@@ -32,17 +35,14 @@ private let temporaryDirectoryPrefix = "acp-client-graphql-integration"
 /// The client name that each test gives in `initialize`.
 private let clientName = "acp-client-graphql-integration-test"
 
-/// The name of the endpoint of the server.
-private let probeEndpoint = "probe"
+/// The name of the probe group of the endpoint `sah`.
+private let probeGroup = "probe"
 
 /// The document of each probe call. The probe endpoint does not read it.
 private let probeDocument = "{ probe }"
 
-/// The name of the kanban endpoint of the server.
-private let kanbanEndpoint = "kanban"
-
 /// The mutation that makes the board of the session, with the name `Work`.
-private let initBoardDocument = #"mutation { initBoard(input: {name: "Work"}) { id } }"#
+private let initBoardDocument = #"mutation { kanban { initBoard(input: {name: "Work"}) { id } } }"#
 
 /// The first event of a watching stream.
 private let watchingEvent: JSONValue = .object(["data": .object(["watching": .bool(true)])])
@@ -122,7 +122,7 @@ private struct TunnelAgent {
     /// - Parameter variables: The variables of the subscription.
     /// - Returns: The stream of the subscription.
     func subscribeToProbe(_ variables: [String: JSONValue]) -> AsyncThrowingStream<JSONValue, any Error> {
-        client.subscribe(endpoint: probeEndpoint, sessionId: sessionId, document: probeDocument, variables: variables)
+        client.subscribe(sessionId: sessionId, document: probeDocument, variables: variables)
     }
 }
 
@@ -248,19 +248,6 @@ private func endingError(of result: Result<JSONValue?, any Error>) -> (any Error
     return error
 }
 
-/// The `extensions.code` of each GraphQL error that a stream threw with
-/// ``SAHGraphQLError/graphQL(_:)``.
-///
-/// - Parameter error: The error that ended the stream, or `nil`.
-/// - Returns: The codes, in order; an error with no code gives no entry.
-///   `nil` when the stream did not end with a GraphQL error.
-private func graphQLErrorCodes(of error: (any Error)?) -> [String]? {
-    guard case .graphQL(.array(let items))? = error as? SAHGraphQLError else {
-        return nil
-    }
-    return codes(of: items)
-}
-
 /// The `extensions.code` of each GraphQL error of a JSON response text.
 ///
 /// - Parameter text: The JSON text of the response.
@@ -318,19 +305,19 @@ struct GraphQLTunnelTests {
         defer { await agent.stop() }
 
         let result = try await agent.client.execute(
-            endpoint: probeEndpoint, sessionId: agent.sessionId, document: probeDocument,
-            variables: ["word": .string("hello")])
+            sessionId: agent.sessionId, document: probeDocument, variables: ["word": .string("hello")])
 
         #expect(result == .object(["data": .object(["echo": .object(["word": .string("hello")])])]))
     }
 
-    @Test func endpointsListsTheProbeEndpointWithItsScope() async throws {
+    @Test func endpointsListsTheOneEndpointSahWithTheProbeGroupAndItsScope() async throws {
         let agent = try await TunnelAgent.start()
         defer { await agent.stop() }
 
         let endpoints = try await agent.client.endpoints()
 
-        let probe = try #require(endpoints.first { $0.name == probeEndpoint })
+        #expect(endpoints.map(\.name) == [SAH.GraphQL.oneEndpointName])
+        let probe = try #require(endpoints.first?.groups.first { $0.name == probeGroup })
         #expect(probe.scope == .sessionFolder)
         #expect(probe.version == "1")
     }
@@ -347,17 +334,6 @@ struct GraphQLTunnelTests {
         }
         #expect(elements == expected)
         #expect(error == nil)
-    }
-
-    @Test func subscribeToAnUnknownEndpointThrowsTheGraphQLErrorOfTheServer() async throws {
-        let agent = try await TunnelAgent.start()
-        defer { await agent.stop() }
-
-        let (elements, error) = await collect(
-            agent.client.subscribe(endpoint: "noSuchEndpoint", sessionId: agent.sessionId, document: probeDocument))
-
-        #expect(elements.isEmpty)
-        #expect(graphQLErrorCodes(of: error) == ["UNKNOWN_ENDPOINT"])
     }
 
     @Test func aStoppedIterationStopsTheSubscriptionOnTheServer() async throws {
@@ -423,15 +399,17 @@ struct GraphQLTunnelTests {
         #expect(response.protocolVersion == ACPClient.supportedProtocolVersion)
     }
 
-    // MARK: - The kanban endpoint as a GraphQLEndpoint
+    // MARK: - The endpoint sah as a GraphQLEndpoint
 
-    @Test func anUnknownEndpointNameThrowsUnknownEndpoint() async throws {
+    @Test func theEndpointIsTheOneEndpointSahOfTheAgent() async throws {
         let agent = try await TunnelAgent.start()
         defer { await agent.stop() }
 
-        await #expect(throws: SAHGraphQLEndpointError.unknownEndpoint(name: "noSuchEndpoint")) {
-            try await agent.client.endpoint(named: "noSuchEndpoint", sessionId: agent.sessionId)
-        }
+        let endpoint = try await agent.client.endpoint(sessionId: agent.sessionId)
+
+        #expect(endpoint.name == SAH.GraphQL.oneEndpointName)
+        #expect(endpoint.groups.map(\.name).contains("kanban"))
+        #expect(endpoint.sessionId == agent.sessionId)
     }
 
     // The agent gives the trust `userDevice` to a connection with no
@@ -439,34 +417,38 @@ struct GraphQLTunnelTests {
     // connection with no device token is `external`, so this test cannot
     // check `UNREACHABLE_BOARD`. `SAHGraphQLEndpointTests` of the unit tests
     // checks it with an agent that gives an `external` viewer.
-    @Test func theKanbanEndpointReadsAndWritesTheBoardOfItsSession() async throws {
+    @Test func theKanbanGroupReadsAndWritesTheBoardOfItsSession() async throws {
         let agent = try await TunnelAgent.start()
         defer { await agent.stop() }
-        let kanban = try await agent.client.endpoint(named: kanbanEndpoint, sessionId: agent.sessionId)
+        let sah = try await agent.client.endpoint(sessionId: agent.sessionId)
 
-        let made = try await kanban.execute(query: initBoardDocument, variables: [:], operationName: nil, viewer: nil)
-        let own = try await kanban.execute(query: "{ board { name } }", variables: [:], operationName: nil, viewer: nil)
+        let made = try await sah.execute(query: initBoardDocument, variables: [:], operationName: nil, viewer: nil)
+        let own = try await sah.execute(
+            query: "{ kanban { board { name } } }", variables: [:], operationName: nil, viewer: nil)
 
         #expect(graphQLErrorCodes(inResponse: made) == [], "\(made)")
-        #expect(own == #"{"data":{"board":{"name":"Work"}}}"#)
+        #expect(own == #"{"data":{"kanban":{"board":{"name":"Work"}}}}"#)
     }
 
     @Test func aKanbanMutationGivesOneSubscriptionEvent() async throws {
         let agent = try await TunnelAgent.start()
         defer { await agent.stop() }
-        let kanban = try await agent.client.endpoint(named: kanbanEndpoint, sessionId: agent.sessionId)
-        _ = try await kanban.execute(query: initBoardDocument, variables: [:], operationName: nil, viewer: nil)
-        let read = try await kanban.execute(query: "{ board { cursor } }", variables: [:], operationName: nil, viewer: nil)
-        let cursor = try #require(string(at: ["data", "board", "cursor"], inResponse: read), "\(read)")
+        let sah = try await agent.client.endpoint(sessionId: agent.sessionId)
+        _ = try await sah.execute(query: initBoardDocument, variables: [:], operationName: nil, viewer: nil)
+        let read = try await sah.execute(
+            query: "{ kanban { board { cursor } } }", variables: [:], operationName: nil, viewer: nil)
+        let cursor = try #require(string(at: ["data", "kanban", "board", "cursor"], inResponse: read), "\(read)")
 
-        let added = try await kanban.execute(
-            query: #"mutation { addTask(input: {title: "Write the tests"}) { id } }"#, variables: [:],
+        // `add` is the standard field of the group `kanban` for `addTask`.
+        let added = try await sah.execute(
+            query: #"mutation { kanban { add(input: {title: "Write the tests"}) { id } } }"#, variables: [:],
             operationName: nil, viewer: nil)
-        let addedId = try #require(string(at: ["data", "addTask", "id"], inResponse: added), "\(added)")
+        let addedId = try #require(string(at: ["data", "kanban", "add", "id"], inResponse: added), "\(added)")
         // The subscription starts from the cursor before the mutation, so its
-        // first event is the change of the mutation, with no race.
-        var changes = try await kanban.subscribe(
-            query: #"subscription { changes(after: "\#(cursor)") { updates { id } } }"#, variables: [:],
+        // first event is the change of the mutation, with no race. The feed of
+        // the group `kanban` is the root field `kanbanChanged`.
+        var changes = try await sah.subscribe(
+            query: #"subscription { kanbanChanged(after: "\#(cursor)") { updates { id } } }"#, variables: [:],
             operationName: nil, viewer: nil
         ).makeAsyncIterator()
         let event = try #require(try await changes.next())

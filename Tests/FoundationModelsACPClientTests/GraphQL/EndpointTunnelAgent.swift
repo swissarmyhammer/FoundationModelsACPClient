@@ -13,6 +13,14 @@ import Synchronization
 /// JSON text of the endpoint back as a GraphQL result. The package must not
 /// link FoundationModelsACPAgent, so the tests use this agent in its place.
 ///
+/// The agent lists the one endpoint of a host, `sah`, with one group: the
+/// endpoint that it serves. The version is the composed version of that one
+/// group (`GraphQLCatalogGroup.composedVersion(of:)`). A host runs each
+/// document on its composed schema, with the root field of each group; this
+/// agent has one group and no composer, so it runs each document on the
+/// endpoint itself, and lists the SDL of that endpoint. The client does not
+/// parse GraphQL, so the tunnel carries the same messages.
+///
 /// The session methods of `Agent` answer method-not-found: the tests send no
 /// session request.
 final class EndpointTunnelAgent: Agent {
@@ -21,6 +29,9 @@ final class EndpointTunnelAgent: Agent {
 
     /// The endpoint that answers each call.
     private let endpoint: any GraphQLEndpoint
+
+    /// The Swift package name of the owner of ``endpoint``, for its group.
+    private let owner: String
 
     /// The viewer that the agent gives with each call: the client of the
     /// connection, as the agent knows it.
@@ -46,10 +57,13 @@ final class EndpointTunnelAgent: Agent {
     /// - Parameters:
     ///   - connection: The connection back to the client.
     ///   - endpoint: The endpoint that answers each call.
+    ///   - owner: The Swift package name of the owner of the endpoint, for
+    ///     its group.
     ///   - viewer: The viewer that the agent gives with each call.
-    init(connection: AgentSideConnection, endpoint: any GraphQLEndpoint, viewer: GraphQLViewer?) {
+    init(connection: AgentSideConnection, endpoint: any GraphQLEndpoint, owner: String, viewer: GraphQLViewer?) {
         self.connection = connection
         self.endpoint = endpoint
+        self.owner = owner
         self.viewer = viewer
         (startedSubscriptions, started) = AsyncStream<SAH.GraphQL.SubscriptionId>.makeStream()
     }
@@ -64,11 +78,7 @@ final class EndpointTunnelAgent: Agent {
             return try Self.result(of: text)
         }
         handlers.registerMethod(SAH.GraphQL.Method.endpoints, params: SAH.GraphQL.EndpointsRequest.self) { _ in
-            SAH.GraphQL.EndpointsResponse(endpoints: [
-                SAH.GraphQL.Endpoint(
-                    name: self.endpoint.name, version: self.endpoint.version,
-                    scope: SAH.GraphQL.Scope(rawValue: self.endpoint.scope.rawValue), schema: self.endpoint.schema)
-            ])
+            SAH.GraphQL.EndpointsResponse(endpoints: [self.oneEndpoint])
         }
         handlers.registerMethod(SAH.GraphQL.Method.subscribe, params: SAH.GraphQL.SubscribeRequest.self) { request in
             try await self.subscribe(request)
@@ -79,6 +89,18 @@ final class EndpointTunnelAgent: Agent {
             self.forwards.withLock { $0.removeValue(forKey: notification.subscriptionId) }?.cancel()
         }
         return handlers
+    }
+
+    /// The entry `sah` of the endpoint list: one group, the endpoint that the
+    /// agent serves.
+    var oneEndpoint: SAH.GraphQL.Endpoint {
+        let group = SAH.GraphQL.Group(
+            name: endpoint.name, scope: SAH.GraphQL.Scope(rawValue: endpoint.scope.rawValue), owner: owner,
+            version: endpoint.version)
+        return SAH.GraphQL.Endpoint(
+            name: SAH.GraphQL.oneEndpointName,
+            version: GraphQLCatalogGroup.composedVersion(of: [(name: group.name, version: group.version)]),
+            schema: endpoint.schema, groups: [group])
     }
 
     /// Serves one `_sah/graphql/subscribe`: starts the subscription of the

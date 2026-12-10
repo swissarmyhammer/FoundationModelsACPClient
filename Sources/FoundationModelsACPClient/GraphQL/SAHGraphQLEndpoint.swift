@@ -3,18 +3,14 @@ import FoundationModelsACP
 import FoundationModelsExtras
 import GraphQL
 
-/// Why ``SAHGraphQLClient/endpoint(named:sessionId:)`` cannot give an
-/// endpoint.
+/// Why ``SAHGraphQLClient/endpoint(sessionId:)`` cannot give an endpoint.
 public enum SAHGraphQLEndpointError: Error, Hashable, Sendable {
-    /// The server has no endpoint with this name.
+    /// The server lists no endpoint with this name. The name is the one
+    /// endpoint of the host, ``SAH/GraphQL/oneEndpointName`` (`sah`).
     case unknownEndpoint(name: String)
-
-    /// The endpoint has the session folder as its scope, and the call gave no
-    /// session.
-    case missingSession(endpoint: String)
 }
 
-/// One named endpoint of the server, as a `GraphQLEndpoint` of
+/// The one endpoint of the server, `sah`, as a `GraphQLEndpoint` of
 /// FoundationModelsExtras.
 ///
 /// Each call goes through the `_sah/graphql/*` tunnel of a
@@ -22,30 +18,37 @@ public enum SAHGraphQLEndpointError: Error, Hashable, Sendable {
 /// only `GraphQLEndpoint`. The same view model can take an endpoint of the
 /// process, for example `KanbanGraph`, in its tests.
 ///
-/// Get a value from ``SAHGraphQLClient/endpoint(named:sessionId:)``. The
-/// value runs no GraphQL engine. It uses only the `Map` value type of the
-/// GraphQL package, which the protocol names.
+/// Get a value from ``SAHGraphQLClient/endpoint(sessionId:)``. The value
+/// runs no GraphQL engine. It uses only the `Map` value type of the GraphQL
+/// package, which the protocol names.
 ///
-/// - The name, the version, the scope and the schema come from
+/// - The name, the version, the composed schema and the groups come from
 ///   `_sah/graphql/endpoints`.
-/// - An endpoint with the session folder as its scope sends one session id
-///   with each call. An endpoint with the server as its scope sends no
-///   session id.
+/// - Each call sends the session id of the value, or no session id. Each
+///   root field of the schema is a group with its own scope, and the server
+///   checks it: a call to a group with the session folder as its scope and no
+///   session id gets a GraphQL error.
 /// - The client does not send the `viewer` of a call. The agent fills the
 ///   viewer from the connection of the call.
 /// - Each result is JSON text with sorted keys and no escaped slashes.
 public struct SAHGraphQLEndpoint: GraphQLEndpoint {
-    /// The name of the endpoint, for example `kanban`.
+    /// The name of the endpoint: `sah`.
     public let name: String
 
-    /// The version of the schema of the endpoint.
+    /// The version of the composed schema of the endpoint.
     public let version: String
 
-    /// The scope of the endpoint.
-    public let scope: GraphQLEndpointScope
+    /// The scope of the endpoint: `server`, as the composed endpoint of the
+    /// host states it. Each group has its own scope (``groups``), and the
+    /// server checks it for each call.
+    public var scope: GraphQLEndpointScope { .server }
 
-    /// The schema of the endpoint, in SDL.
+    /// The composed schema of the endpoint, in SDL.
     public let schema: String
+
+    /// The groups of the composed schema: one for each root field, each with
+    /// its scope.
+    public let groups: [SAH.GraphQL.Group]
 
     /// No name hints: `[:]`.
     ///
@@ -56,8 +59,7 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     /// states none.
     public var nameHints: [String: String] { [:] }
 
-    /// The session that each call sends, or `nil` for an endpoint with the
-    /// server as its scope.
+    /// The session that each call sends, or `nil` for calls with no session.
     public let sessionId: SessionId?
 
     /// The client that sends each call.
@@ -67,27 +69,16 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     ///
     /// - Parameters:
     ///   - endpoint: The endpoint of the server.
-    ///   - sessionId: The session of each call. The value ignores it for an
-    ///     endpoint with the server as its scope.
+    ///   - sessionId: The session of each call, or `nil` for calls with no
+    ///     session.
     ///   - client: The client that sends each call.
-    /// - Throws: ``SAHGraphQLEndpointError/missingSession(endpoint:)`` for an
-    ///   endpoint with the session folder as its scope and no session.
-    init(_ endpoint: SAHGraphQLClient.Endpoint, sessionId: SessionId?, client: SAHGraphQLClient) throws {
+    init(_ endpoint: SAHGraphQLClient.Endpoint, sessionId: SessionId?, client: SAHGraphQLClient) {
         name = endpoint.name
         version = endpoint.version
         schema = endpoint.schema
+        groups = endpoint.groups
+        self.sessionId = sessionId
         self.client = client
-        switch endpoint.scope {
-        case .sessionFolder:
-            guard let sessionId else {
-                throw SAHGraphQLEndpointError.missingSession(endpoint: endpoint.name)
-            }
-            scope = .sessionFolder
-            self.sessionId = sessionId
-        case .server:
-            scope = .server
-            self.sessionId = nil
-        }
     }
 
     /// Runs one GraphQL document through `_sah/graphql/execute`.
@@ -99,7 +90,7 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     ///   - viewer: Not used. The agent fills the viewer from the connection.
     /// - Returns: The GraphQL response as JSON text. A GraphQL error does not
     ///   throw: the response holds it in `errors`.
-    /// - Throws: The errors of ``SAHGraphQLClient/execute(endpoint:sessionId:document:variables:operationName:)``,
+    /// - Throws: The errors of ``SAHGraphQLClient/execute(sessionId:document:variables:operationName:)``,
     ///   or an error of the JSON coders.
     public func execute(
         query: String,
@@ -108,7 +99,6 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
         viewer: GraphQLViewer?
     ) async throws -> String {
         let result = try await client.execute(
-            endpoint: name,
             sessionId: sessionId,
             document: query,
             variables: try Self.jsonVariables(variables),
@@ -123,7 +113,7 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     /// `_sah/graphql/error` gives one last response with the `errors` of the
     /// server, and the stream then ends normally. A closed connection and a
     /// refused subscribe request throw, as in
-    /// ``SAHGraphQLClient/subscribe(endpoint:sessionId:document:variables:operationName:)``.
+    /// ``SAHGraphQLClient/subscribe(sessionId:document:variables:operationName:)``.
     /// When the caller stops the iteration, the client sends
     /// `_sah/graphql/unsubscribe`.
     ///
@@ -141,7 +131,6 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
         viewer: GraphQLViewer?
     ) async throws -> AsyncThrowingStream<String, Error> {
         let results = client.subscribe(
-            endpoint: name,
             sessionId: sessionId,
             document: query,
             variables: try Self.jsonVariables(variables),
@@ -200,28 +189,26 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
 }
 
 extension SAHGraphQLClient {
-    /// Gives one named endpoint of the server as a `GraphQLEndpoint` of
+    /// Gives the one endpoint of the server, `sah`
+    /// (``SAH/GraphQL/oneEndpointName``), as a `GraphQLEndpoint` of
     /// FoundationModelsExtras.
     ///
     /// The call reads `_sah/graphql/endpoints` one time, for the version, the
-    /// scope and the schema of the endpoint. Each call of the endpoint then
-    /// goes through this client.
+    /// composed schema and the groups of the endpoint. Each call of the
+    /// endpoint then goes through this client.
     ///
-    /// - Parameters:
-    ///   - name: The name of the endpoint, for example `kanban`.
-    ///   - sessionId: The session that selects the data of an endpoint with
-    ///     the session folder as its scope. An endpoint with the server as
-    ///     its scope ignores it.
+    /// - Parameter sessionId: The session that each call of the endpoint
+    ///   sends, or `nil` for calls with no session. It selects the data of
+    ///   each group with the session folder as its scope; the server refuses
+    ///   a call to such a group with no session.
     /// - Returns: The endpoint.
     /// - Throws: ``SAHGraphQLEndpointError/unknownEndpoint(name:)`` when the
-    ///   server has no endpoint with this name,
-    ///   ``SAHGraphQLEndpointError/missingSession(endpoint:)`` for an endpoint
-    ///   with the session folder as its scope and no session, or an error of
-    ///   ``endpoints()``.
-    public func endpoint(named name: String, sessionId: SessionId? = nil) async throws -> SAHGraphQLEndpoint {
+    ///   server lists no endpoint `sah`, or an error of ``endpoints()``.
+    public func endpoint(sessionId: SessionId?) async throws -> SAHGraphQLEndpoint {
+        let name = SAH.GraphQL.oneEndpointName
         guard let endpoint = try await endpoints().first(where: { $0.name == name }) else {
             throw SAHGraphQLEndpointError.unknownEndpoint(name: name)
         }
-        return try SAHGraphQLEndpoint(endpoint, sessionId: sessionId, client: self)
+        return SAHGraphQLEndpoint(endpoint, sessionId: sessionId, client: self)
     }
 }

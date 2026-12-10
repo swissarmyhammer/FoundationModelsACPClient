@@ -80,7 +80,7 @@ extension ConnectionModel {
 /// ``SAHGraphQLError/connectionClosed``.
 struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     /// The text that starts each diagnostic of the backend.
-    fileprivate static let logPrefix = "SAHGraphQLClient: "
+    private static let logPrefix = "SAHGraphQLClient: "
 
     /// The model whose open connection carries each call.
     let model: ConnectionModel
@@ -128,7 +128,7 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
                 SAH.GraphQL.Method.endpoints, SAH.GraphQL.EndpointsRequest(),
                 returning: SAH.GraphQL.EndpointsResponse.self)
         }
-        return SAHGraphQLClient.Endpoint.clientEndpoints(of: response.endpoints, logger: route.logger)
+        return response.endpoints.map(SAHGraphQLClient.Endpoint.init)
     }
 
     /// Routes one subscription and sends `_sah/graphql/subscribe`.
@@ -209,53 +209,11 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     }
 }
 
-extension SAHGraphQLClient.Endpoint {
-    /// The client scope of each wire scope that the client knows.
-    private static let clientScopes: [SAH.GraphQL.Scope: Scope] = [
-        .sessionFolder: .sessionFolder,
-        .server: .server,
-    ]
-
-    /// Gives the endpoints of the client for the endpoints of the wire.
-    ///
-    /// The answer of `_sah/graphql/endpoints` and `_meta.sah` of the
-    /// `initialize` answer both use this conversion.
-    ///
-    /// - Parameters:
-    ///   - endpoints: The endpoints of the wire.
-    ///   - logger: The diagnostic sink of the connection.
-    /// - Returns: The endpoints, in wire order. The list leaves out each
-    ///   endpoint whose scope the client does not know, and the call logs one
-    ///   diagnostic for each of them.
-    static func clientEndpoints(of endpoints: [SAH.GraphQL.Endpoint], logger: ACPLogger) -> [Self] {
-        endpoints.compactMap { clientEndpoint(of: $0, logger: logger) }
-    }
-
-    /// Gives the endpoint of the client for one endpoint of the wire.
-    ///
-    /// - Parameters:
-    ///   - endpoint: The endpoint of the wire.
-    ///   - logger: The diagnostic sink of the connection.
-    /// - Returns: The endpoint, or `nil` when the client does not know its
-    ///   scope. Then the call logs one diagnostic.
-    private static func clientEndpoint(of endpoint: SAH.GraphQL.Endpoint, logger: ACPLogger) -> Self? {
-        guard let scope = clientScopes[endpoint.scope] else {
-            logger.log(
-                ConnectionGraphQLBackend.logPrefix
-                    + "left out the endpoint \"\(endpoint.name)\", because the client does not know its scope "
-                    + "\"\(endpoint.scope.rawValue)\"")
-            return nil
-        }
-        return Self(name: endpoint.name, version: endpoint.version, scope: scope, schema: endpoint.schema)
-    }
-}
-
 extension SAHGraphQLClient.Request {
     /// The params of `_sah/graphql/execute` for this request.
     var executeParams: SAH.GraphQL.ExecuteRequest {
         SAH.GraphQL.ExecuteRequest(
-            endpoint: endpoint, sessionId: sessionId, query: document, variables: .object(variables),
-            operationName: operationName)
+            sessionId: sessionId, query: document, variables: .object(variables), operationName: operationName)
     }
 
     /// The params of `_sah/graphql/subscribe` for this request.
@@ -264,7 +222,7 @@ extension SAHGraphQLClient.Request {
     /// - Returns: The params.
     func subscribeParams(id: SAH.GraphQL.SubscriptionId) -> SAH.GraphQL.SubscribeRequest {
         SAH.GraphQL.SubscribeRequest(
-            subscriptionId: id, endpoint: endpoint, sessionId: sessionId, query: document,
-            variables: .object(variables), operationName: operationName)
+            subscriptionId: id, sessionId: sessionId, query: document, variables: .object(variables),
+            operationName: operationName)
     }
 }

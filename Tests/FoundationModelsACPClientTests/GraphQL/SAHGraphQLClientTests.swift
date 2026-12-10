@@ -105,7 +105,6 @@ struct SAHGraphQLClientTests {
         let client = SAHGraphQLClient(stub: handler)
 
         let answer = try await client.execute(
-            endpoint: "kanban",
             sessionId: sessionId,
             document: boardQuery,
             variables: ["id": .string("board-1")],
@@ -114,7 +113,6 @@ struct SAHGraphQLClientTests {
 
         #expect(answer == result)
         let expected = SAHGraphQLClient.Request(
-            endpoint: "kanban",
             sessionId: sessionId,
             document: boardQuery,
             variables: ["id": .string("board-1")],
@@ -127,9 +125,9 @@ struct SAHGraphQLClientTests {
         let handler = RecordingStubHandler(result: .object(["data": .null]))
         let client = SAHGraphQLClient(stub: handler)
 
-        _ = try await client.execute(endpoint: "settings", sessionId: nil, document: "query { settings }")
+        _ = try await client.execute(sessionId: nil, document: "query { settings }")
 
-        let expected = SAHGraphQLClient.Request(endpoint: "settings", sessionId: nil, document: "query { settings }")
+        let expected = SAHGraphQLClient.Request(sessionId: nil, document: "query { settings }")
         #expect(handler.requests.withLock { $0 } == [expected])
     }
 
@@ -140,7 +138,7 @@ struct SAHGraphQLClientTests {
         ])
         let client = SAHGraphQLClient(stub: RecordingStubHandler(result: result))
 
-        let answer = try await client.execute(endpoint: "kanban", sessionId: sessionId, document: boardQuery)
+        let answer = try await client.execute(sessionId: sessionId, document: boardQuery)
 
         #expect(answer == result)
     }
@@ -149,7 +147,7 @@ struct SAHGraphQLClientTests {
         let client = SAHGraphQLClient(stub: EndingStubHandler(events: [], endError: nil))
 
         await #expect(throws: SAHGraphQLError.connectionClosed) {
-            try await client.execute(endpoint: "kanban", sessionId: sessionId, document: boardQuery)
+            try await client.execute(sessionId: sessionId, document: boardQuery)
         }
     }
 
@@ -158,7 +156,7 @@ struct SAHGraphQLClientTests {
         let client = SAHGraphQLClient(stub: EndingStubHandler(events: events, endError: nil))
 
         let (elements, error) = await client.subscribe(
-            endpoint: "kanban", sessionId: sessionId, document: "subscription { changes }"
+            sessionId: sessionId, document: "subscription { changes }"
         ).collect()
 
         #expect(elements == events)
@@ -174,7 +172,7 @@ struct SAHGraphQLClientTests {
         let client = SAHGraphQLClient(stub: EndingStubHandler(events: events, endError: endError))
 
         let (elements, error) = await client.subscribe(
-            endpoint: "kanban", sessionId: sessionId, document: "subscription { changes }"
+            sessionId: sessionId, document: "subscription { changes }"
         ).collect()
 
         #expect(elements == events)
@@ -185,7 +183,6 @@ struct SAHGraphQLClientTests {
         let handler = RecordingStubHandler(events: [.object(["data": .number(1)])])
         let client = SAHGraphQLClient(stub: handler)
         let stream = client.subscribe(
-            endpoint: "kanban",
             sessionId: sessionId,
             document: "subscription { changes }",
             variables: ["after": .string("cursor-7")]
@@ -211,10 +208,7 @@ struct SAHGraphQLClientTests {
     }
 
     @Test func endpointsGivesTheListOfTheHandler() async throws {
-        let endpoints = [
-            SAHGraphQLClient.Endpoint(name: "kanban", version: "1", scope: .sessionFolder, schema: "type Query { x: Int }"),
-            SAHGraphQLClient.Endpoint(name: "agents", version: "2", scope: .server, schema: "type Query { y: Int }"),
-        ]
+        let endpoints = [SAHEndpointFixtures.clientEndpoint]
         let client = SAHGraphQLClient(stub: RecordingStubHandler(endpointList: endpoints))
 
         #expect(try await client.endpoints() == endpoints)
