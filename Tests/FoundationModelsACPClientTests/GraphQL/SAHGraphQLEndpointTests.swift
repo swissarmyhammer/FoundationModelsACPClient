@@ -78,7 +78,7 @@ private struct KanbanTunnel {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let graph: KanbanGraph
         do {
-            graph = try await KanbanHost.shared.session(workingDirectory: folder, actor: "tester")
+            graph = try await TestKanbanHost.host.session(workingDirectory: folder, actor: "tester")
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw error

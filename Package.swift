@@ -72,6 +72,14 @@ let package = Package(
             url: "git@github.com:swissarmyhammer/FoundationModelsKanban.git",
             branch: "main"
         ),
+        // The one `FolderWatcher` of the test process, for the tests only:
+        // `KanbanHost(watchingWith:)` takes the watcher of the process (one
+        // watcher for each process, FolderWatch's rule). The library target
+        // does not link it.
+        .package(
+            url: "git@github.com:swissarmyhammer/FolderWatch.git",
+            branch: "main"
+        ),
     ],
     targets: [
         // The library target. It must not import FoundationModelsRouter,
@@ -124,6 +132,9 @@ let package = Package(
                 // agent.
                 .product(name: "GraphQL", package: "GraphQL"),
                 .product(name: "FoundationModelsKanban", package: "FoundationModelsKanban"),
+                // The one folder watcher of the test process, for the one
+                // `KanbanHost` of the tests.
+                .product(name: "FolderWatch", package: "FolderWatch"),
             ]
         ),
     ]

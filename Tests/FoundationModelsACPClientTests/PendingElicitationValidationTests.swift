@@ -5,6 +5,11 @@ import Testing
 
 @testable import FoundationModelsACPClient
 
+/// The pending elicitation of the client, the type under test. Extras has a
+/// public type of the same name since 2ba803a0, and this file imports both
+/// modules, so the name says which one it means.
+private typealias PendingElicitation = FoundationModelsACPClient.PendingElicitation
+
 // The tests of `PendingElicitation.validationFailure(of:)`: the bridge from the
 // wire schema of a form elicitation to the check of FoundationModelsExtras. A
 // valid answer gives `nil`, a field that breaks a rule gives the Extras text,
