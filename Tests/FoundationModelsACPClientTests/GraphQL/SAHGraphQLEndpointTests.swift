@@ -182,6 +182,17 @@ struct SAHGraphQLEndpointTests {
         #expect(endpoint.sessionId == sessionId)
     }
 
+    /// The gate of the agent corrects the names of each call through the
+    /// tunnel, so the client copy states no hints of its own.
+    @Test func theEndpointStatesNoNameHints() async throws {
+        let tunnel = try await KanbanTunnel.make()
+        defer { await tunnel.close() }
+
+        let endpoint = try await tunnel.tunnelEndpoint()
+
+        #expect(endpoint.nameHints.isEmpty)
+    }
+
     @Test func aQueryGivesTheSameTextThroughTheTunnelAsKanbanGraphGives() async throws {
         let tunnel = try await KanbanTunnel.make()
         defer { await tunnel.close() }

@@ -47,6 +47,15 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     /// The schema of the endpoint, in SDL.
     public let schema: String
 
+    /// No name hints: `[:]`.
+    ///
+    /// The gate of the agent corrects a wrong name in each call that goes
+    /// through the `_sah/graphql/*` tunnel, with the hints of the endpoint of
+    /// the server. `_sah/graphql/endpoints` does not send these hints. A door
+    /// in front of this value would give a second correction, so this value
+    /// states none.
+    public var nameHints: [String: String] { [:] }
+
     /// The session that each call sends, or `nil` for an endpoint with the
     /// server as its scope.
     public let sessionId: SessionId?
