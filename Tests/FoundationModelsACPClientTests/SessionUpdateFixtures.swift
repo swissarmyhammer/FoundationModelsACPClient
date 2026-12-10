@@ -13,6 +13,9 @@ let testSession = SessionId(rawValue: "session-1")
 /// The id of a second session, for the tests that need two sessions.
 let otherTestSession = SessionId(rawValue: "session-2")
 
+/// The terminal id that most tests use.
+let testTerminal = TerminalId(rawValue: "terminal-1")
+
 /// The `session/prompt` answer that the stub agents give.
 ///
 /// Since ACP schema v2.0.0-alpha.7 a prompt response must name the user
@@ -56,6 +59,16 @@ func agentChunk(text: String, message: String = "agent-1") -> SessionUpdate {
 /// - Returns: The update.
 func thoughtChunk(text: String, message: String = "thought-1") -> SessionUpdate {
     .agentThoughtChunk(ContentChunk(content: textBlock(text), messageId: MessageId(rawValue: message)))
+}
+
+/// Makes a terminal-output-chunk update.
+///
+/// - Parameters:
+///   - text: The text of the chunk, which the update carries in base64.
+///   - terminal: The terminal that gets the bytes.
+/// - Returns: The update.
+func terminalChunk(_ text: String, for terminal: TerminalId = testTerminal) -> SessionUpdate {
+    .terminalOutputChunk(TerminalOutputChunk(data: Data(text.utf8).base64EncodedString(), terminalId: terminal))
 }
 
 /// Makes an idle state update.

@@ -2,8 +2,8 @@ import Testing
 
 @testable import FoundationModelsACPClient
 
-// The tests of the bounded set of ids that the connection model keeps for
-// closed sessions and for sessions that missed events.
+// The tests of the set of ids in order that the connection model keeps for
+// the sessions with pending events.
 
 struct BoundedIDSetTests {
     @Test func anIdOverTheLimitDropsTheOldestId() {

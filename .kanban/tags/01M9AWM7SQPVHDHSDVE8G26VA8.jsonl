@@ -1,0 +1,1 @@
+{"id":"01M9AWM7SR9VGTSNBMYH9WE3B8","timestamp":"2026-12-08T13:13:59.352470Z","op":"create","item_id":"01M9AWM7SQPVHDHSDVE8G26VA8","forward_patch":"--- original\n+++ modified\n@@ -0,0 +1,2 @@\n+color: 0e8a16\n+tag_name: cleanup\n","reverse_patch":"--- original\n+++ modified\n@@ -1,2 +0,0 @@\n-color: 0e8a16\n-tag_name: cleanup\n","transaction_id":null}

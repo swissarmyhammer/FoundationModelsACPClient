@@ -393,33 +393,6 @@ private enum SessionFactoryFixtures {
             }
         }
     }
-
-    /// Makes a subscription that holds each event of a session stream until a
-    /// gate opens, and then passes the events on in order.
-    ///
-    /// A session model attached to this subscription is a model whose stream
-    /// task is behind the connection: the connection already yielded an event
-    /// that the model did not read yet.
-    ///
-    /// - Parameters:
-    ///   - events: The session stream of the connection.
-    ///   - gate: The gate that releases the events.
-    /// - Returns: The subscription to attach to the model.
-    static func heldSubscription(
-        of events: AsyncStream<SessionStreamEvent>,
-        until gate: UpdateGate
-    ) -> SessionUpdateSubscription {
-        let (subscription, continuation) = SessionModelFixtures.handMadeSubscription()
-        let relay = Task {
-            await gate.wait()
-            for await event in events {
-                continuation.yield(event)
-            }
-            continuation.finish()
-        }
-        continuation.onTermination = { _ in relay.cancel() }
-        return subscription
-    }
 }
 
 /// The session factory tests of the connection model, in one suite so that
@@ -760,11 +733,16 @@ struct ConnectionModelSessionTests {
         defer { await connected.model.disconnectAtEnd() }
         let session = try await connected.model.newSession(SessionFactoryFixtures.newSessionRequest)
         let connection = try #require(connected.model.connection)
-        // The model reads the session stream only after `streamGate` opens, so
-        // the marker of the cancelled resume is still unread when the second
-        // resume starts its replay. `wire` reads the same stream at once.
+        // The gate holds the consumer of the connection at the first event of
+        // the session, so the marker of the cancelled resume is still unread
+        // when the second resume starts its replay. `wire` is a second
+        // subscriber that the test reads at once, to know that the events came.
         let streamGate = UpdateGate()
-        session.attach(SessionFactoryFixtures.heldSubscription(of: connection.subscribe(to: testSession).updates, until: streamGate))
+        defer { streamGate.open() }
+        connected.model.beforeApplyingEvent = { event in
+            guard event.sessionId == testSession else { return }
+            await streamGate.wait()
+        }
         var wire = connection.subscribe(to: testSession).updates.makeAsyncIterator()
         var tap = session.updateTap().makeAsyncIterator()
         let replayLength = SessionFactoryFixtures.chunkedReplay.count

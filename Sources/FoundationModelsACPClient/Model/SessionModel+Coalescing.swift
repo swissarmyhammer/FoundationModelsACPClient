@@ -110,7 +110,7 @@ extension SessionMergeEngine.Change {
 
     /// The entry that this change adds or changes, or `nil` for a change of
     /// last-value state, for a child session change, and for a notice.
-    private var changedEntry: FoundationModelsACP.SessionEntry? {
+    var changedEntry: FoundationModelsACP.SessionEntry? {
         switch self {
         case .entryAdded(_, let entry), .entryChanged(_, let entry):
             entry

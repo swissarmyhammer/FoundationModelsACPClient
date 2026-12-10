@@ -34,7 +34,9 @@ extension ConnectionModel {
     /// The call starts a new generation of the list, so a page of a load
     /// that was in flight when the refresh started does not change
     /// ``sessions``. The cursor of the last list goes away at the start, so
-    /// ``hasMoreSessions`` is `false` until the first page arrives.
+    /// ``hasMoreSessions`` is `false` until the first page arrives. After the
+    /// page, the model follows the session changes of the agent, so that the
+    /// list stays current.
     ///
     /// - Parameter cwd: The working directory to filter the sessions by, or
     ///   `nil` for each session.
@@ -51,6 +53,7 @@ extension ConnectionModel {
         sessionListCursor = nil
         heldSessionList = HeldSessionList()
         try await loadSessionPage(ListSessionsRequest(cwd: cwd), over: connection, merge: .replace)
+        followSessionChanges()
     }
 
     /// Sends `session/list` for the next page, with the cursor and the

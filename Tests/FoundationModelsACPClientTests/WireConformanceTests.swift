@@ -117,7 +117,7 @@ func everySessionUpdateCaseLandsInObservableStateOverTheWire() async throws {
     // The terminal accumulated its output bytes.
     let terminal = try #require(entry(terminalId)?.terminal)
     #expect(terminal.command == "ls")
-    #expect(terminal.bytes == Data("hi".utf8))
+    #expect(try terminal.bytes == Data("hi".utf8))
 
     // The plan, the commands, the config options, the session info, and the
     // usage all landed.

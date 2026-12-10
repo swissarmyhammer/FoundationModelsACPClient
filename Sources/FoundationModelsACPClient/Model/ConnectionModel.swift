@@ -22,9 +22,9 @@ import Observation
 /// runs.
 ///
 /// Each session model that the connection makes gets the coalescing cadence,
-/// the clock, and the wall clock given to
-/// ``init(coalescingCadence:clock:now:logger:identitySource:)``, and the diagnostic sink of
-/// the connection.
+/// the clock, the wall clock, and the folder of its terminal output given to
+/// ``init(coalescingCadence:clock:now:logger:identitySource:terminalOutputFolder:)``,
+/// and the diagnostic sink of the connection.
 @MainActor @Observable
 public final class ConnectionModel {
     /// The state of the connection. The model starts in
@@ -51,7 +51,11 @@ public final class ConnectionModel {
     /// in page order. ``refreshSessions(cwd:)`` replaces the list,
     /// ``loadMoreSessions()`` appends to it, ``deleteSession(_:)`` removes
     /// an item, and a `session_info_update` of an open session patches its
-    /// item.
+    /// item. With an agent that has the session Trash and the `sessions`
+    /// group in its GraphQL endpoint, the model loads the list again after a
+    /// change that it did not make, for example a trash or a rename by
+    /// another client. The agent serves the data of that group only while it
+    /// has a live session.
     ///
     /// The list holds one item for each session id. When a page gives a
     /// session id that the list already holds, the new item replaces the
@@ -80,7 +84,8 @@ public final class ConnectionModel {
     /// The trashed sessions that the last ``refreshTrashedSessions(cwd:)``
     /// gave, in list order, with the time of each move to the Trash.
     /// ``trashSession(_:)``, ``putBackSession(_:)`` and ``emptyTrash(_:)``
-    /// keep it current.
+    /// keep it current. The model also loads it again after a change that it
+    /// did not make, as it does for ``sessions``.
     ///
     /// The list holds one item for each session id. It is empty until the
     /// first ``refreshTrashedSessions(cwd:)``, and each new connection
@@ -96,6 +101,21 @@ public final class ConnectionModel {
     /// local change of the list change it, so a refresh whose pages started
     /// in an earlier generation does not change ``trashedSessions``.
     @ObservationIgnored var trashListGeneration = 0
+
+    /// The task that follows the session changes of the agent, or `nil` when
+    /// none runs. ``followSessionChanges()`` starts it, and each new
+    /// connection cancels it.
+    var sessionChangesFollow: Task<Void, Never>?
+
+    /// The number of sessions that the agent opened for this model. The
+    /// follow of the session changes reads it before and after it asks for
+    /// the cursor, so a session that opens in that time is not missed.
+    @ObservationIgnored var openedSessionCount = 0
+
+    /// The queue that runs the loads of the held lists one after the other. A
+    /// load that started while another load ran would count the pages of a
+    /// list that is only partly loaded, and so make the list shorter.
+    @ObservationIgnored let listReloadTurns = KeyedTurnQueue<HeldListsTurn>()
 
     /// The answer of the agent to the last `initialize` of the open
     /// connection, or `nil` before ``initialize(_:)`` succeeds. Each new
@@ -263,24 +283,21 @@ public final class ConnectionModel {
 
     /// The sessions with a model that closed. The consumer drops each event
     /// of these, so no traffic reaches a removed child. A new model of the
-    /// same session id takes the id out of the set.
-    @ObservationIgnored var closedSessionIds = BoundedIDSet<SessionId>(limit: ConnectionModel.closedSessionLimit)
+    /// same session id takes the id out of the set. The set has no limit:
+    /// each entry is only an id, and a new connection empties the set.
+    @ObservationIgnored var closedSessionIds: Set<SessionId> = []
 
-    /// The sessions of which the connection discarded events before the
-    /// consumer attached. Their models set ``SessionModel/hasMissedUpdates``.
-    @ObservationIgnored private var sessionsWithMissedEvents = BoundedIDSet<SessionId>(
-        limit: ConnectionModel.closedSessionLimit
-    )
+    /// The sessions of which events were discarded before their model
+    /// registered. Their models set ``SessionModel/hasMissedUpdates``. The
+    /// set has no limit: each entry is only an id, and a new connection
+    /// empties the set.
+    @ObservationIgnored private var sessionsWithMissedEvents: Set<SessionId> = []
 
     /// The sessions that have pending events, oldest first. The oldest
     /// session leaves first when the table is over its limit.
     @ObservationIgnored private var pendingOrder = BoundedIDSet<SessionId>(
         limit: SessionUpdateBufferLimits.default.maximumSessions
     )
-
-    /// The most closed sessions and missed sessions that the connection model
-    /// remembers.
-    static let closedSessionLimit = 1024
 
     /// The model of each child session, by session id. The tree holds the same
     /// models. This index finds a child at once.
@@ -343,6 +360,10 @@ public final class ConnectionModel {
     /// transcript entry of each session model that this connection makes.
     @ObservationIgnored private let now: @Sendable () -> Date
 
+    /// Gives the folder of the terminal output files of each session model
+    /// that this connection makes, or `nil` to keep the output in memory.
+    @ObservationIgnored private let terminalOutputFolder: (@Sendable (SessionId) -> URL)?
+
     /// The diagnostic sink of the connection when
     /// ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` gets no logger of its
     /// own.
@@ -371,14 +392,23 @@ public final class ConnectionModel {
     ///     ``initialize(_:)`` sends to the agent. The default is
     ///     ``LocalUserIdentitySource``. Only an app with the iCloud
     ///     entitlement can give an `ICloudIdentitySource`.
+    ///   - terminalOutputFolder: Gives the folder of one session, in which
+    ///     the model of that session keeps the output of its terminals as
+    ///     files. The files are private to the user, and the folder is made
+    ///     at the first output. The host owns the folder, and removes it
+    ///     with the session. The model deletes a file when nothing uses it,
+    ///     but a crash can leave files. A write that fails is visible in
+    ///     ``TerminalEntry/outputFailure``. `nil` keeps the output in memory.
     public init(
         coalescingCadence: Duration = SessionModel.defaultCoalescingCadence,
         clock: any Clock<Duration> = ContinuousClock(),
         now: @escaping @Sendable () -> Date = Date.init,
         logger: ACPLogger = .disabled,
-        identitySource: any PersonIdentitySource = LocalUserIdentitySource()
+        identitySource: any PersonIdentitySource = LocalUserIdentitySource(),
+        terminalOutputFolder: (@Sendable (SessionId) -> URL)? = nil
     ) {
         self.identitySource = identitySource
+        self.terminalOutputFolder = terminalOutputFolder
         self.coalescingCadence = coalescingCadence
         self.clock = clock
         self.now = now
@@ -439,8 +469,9 @@ public final class ConnectionModel {
     /// - Parameters:
     ///   - transport: The bidirectional transport to run over.
     ///   - logger: The diagnostic sink of this connection, or `nil` for the
-    ///     logger given to ``init(coalescingCadence:clock:now:logger:identitySource:)``; never
-    ///     stdout.
+    ///     logger given to
+    ///     ``init(coalescingCadence:clock:now:logger:identitySource:terminalOutputFolder:)``;
+    ///     never stdout.
     ///   - requestTimeLimit: How long each request of the connection that
     ///     gives no time limit of its own waits for the response of the
     ///     agent. The host states it; this library states no value.
@@ -664,10 +695,7 @@ public final class ConnectionModel {
         closedSessionIds.removeAll()
         appliedSequence = nil
         let subscription = connection.subscribeToAllSessions()
-        sessionsWithMissedEvents.removeAll()
-        for id in subscription.sessionsWithMissedEvents {
-            sessionsWithMissedEvents.insert(id)
-        }
+        sessionsWithMissedEvents = subscription.sessionsWithMissedEvents
         let events = subscription.events
         eventConsumer = Task { @MainActor [weak self] in
             for await event in events {
@@ -762,7 +790,7 @@ public final class ConnectionModel {
     func attachToEvents(_ model: SessionModel) {
         model.isStreamAttached = true
         closedSessionIds.remove(model.sessionId)
-        if sessionsWithMissedEvents.remove(model.sessionId) {
+        if sessionsWithMissedEvents.remove(model.sessionId) != nil {
             model.hasMissedUpdates = true
         }
         pendingOrder.remove(model.sessionId)
@@ -869,10 +897,11 @@ public final class ConnectionModel {
     }
 
     /// Makes the model of a session, with the coalescing cadence, the clock,
-    /// the wall clock, the diagnostic sink, and a new session state for each
-    /// extension of this connection. Before the first connect, the model gets
-    /// a session state for each built-in extension only. The model is not
-    /// open until ``register(_:)`` adds it.
+    /// the wall clock, the diagnostic sink, the folder of its terminal
+    /// output, and a new session state for each extension of this
+    /// connection. Before the first connect, the model gets a session state
+    /// for each built-in extension only. The model is not open until
+    /// ``register(_:)`` adds it.
     ///
     /// The model tells this connection model each change of its
     /// ``SessionModel/sessionInfo``, so the item of the session in
@@ -890,7 +919,8 @@ public final class ConnectionModel {
             clock: clock,
             now: now,
             logger: connectionLogger,
-            extensionFactories: openedExtensions?.sessionFactories ?? BuiltInClientModelExtensions.sessionFactories
+            extensionFactories: openedExtensions?.sessionFactories ?? BuiltInClientModelExtensions.sessionFactories,
+            terminalOutputFolder: terminalOutputFolder?(sessionId)
         )
         model.sessionInfoDidChange = { [weak self] sessionId, info in
             self?.patchListedSession(sessionId, with: info)

@@ -148,6 +148,10 @@ struct OrderedEventConsumerTests {
 
 // MARK: - The table of events for sessions with no model
 
+/// One more than the 1024 closed sessions and missed sessions that the
+/// connection model remembered before it had no limit for them.
+private let countAboveTheRemovedLimit = 1025
+
 extension OrderedEventConsumerTests {
     @Test func theOldestSessionWithNoModelLeavesFirstWhenTheTableIsFull() async throws {
         let limits = SessionUpdateBufferLimits(maximumUpdatesPerSession: 8, maximumSessions: 2)
@@ -201,5 +205,50 @@ extension OrderedEventConsumerTests {
 
         #expect(model.transcript.count == updateCount)
         #expect(!model.hasMissedUpdates)
+    }
+
+    @Test func aLateEventOfTheOldestOfManyClosedSessionsDrops() async throws {
+        let connected = try await ResumeConnection.make()
+        defer { await connected.model.disconnectAtEnd() }
+        let closed = (0..<countAboveTheRemovedLimit).map { SessionId(rawValue: "closed-\($0)") }
+        for id in closed {
+            let session = connected.model.makeSessionModel(sessionId: id, requestSender: FakeSessionRequestSender())
+            connected.model.sessionDidClose(session)
+        }
+        let oldest = try #require(closed.first)
+        try await connected.agent.send(agentChunk(text: "late", message: "late-1"), to: oldest)
+        // A later update of the root proves that the earlier update went by.
+        try await connected.agent.send(agentChunk(text: "mark", message: "root-1"))
+        try await waitForObservation { !connected.root.transcript.isEmpty } orFailWhen: { connected.root.isClosed }
+        connected.agent.setReplay { _ in }
+
+        let model = try await connected.model.resumeSession(
+            ResumeSessionRequest(cwd: AbsolutePath(rawValue: "/"), sessionId: oldest, replayFrom: nil)
+        )
+
+        #expect(model.transcript.isEmpty)
+    }
+
+    @Test func theOldestOfManySessionsWithDiscardedEventsKeepsItsMark() async throws {
+        let limits = SessionUpdateBufferLimits(maximumSessions: 1)
+        let connected = try await ResumeConnection.make(bufferLimits: limits)
+        defer { await connected.model.disconnectAtEnd() }
+        // The table holds one session, so each later session discards the
+        // events of the session before it.
+        let discarded = (0...countAboveTheRemovedLimit).map { SessionId(rawValue: "discarded-\($0)") }
+        for id in discarded {
+            try await connected.agent.send(agentChunk(text: "x", message: "m"), to: id)
+        }
+        // A later update of the root proves that the earlier updates went by.
+        try await connected.agent.send(agentChunk(text: "mark", message: "root-1"))
+        try await waitForObservation { !connected.root.transcript.isEmpty } orFailWhen: { connected.root.isClosed }
+        connected.agent.setReplay { _ in }
+        let oldest = try #require(discarded.first)
+
+        let model = try await connected.model.resumeSession(
+            ResumeSessionRequest(cwd: AbsolutePath(rawValue: "/"), sessionId: oldest, replayFrom: nil)
+        )
+
+        #expect(model.hasMissedUpdates)
     }
 }

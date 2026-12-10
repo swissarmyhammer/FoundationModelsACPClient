@@ -26,7 +26,7 @@ private let modeOption = SessionConfigOption(
 private let planId = PlanId(rawValue: "plan-1")
 
 /// The terminal id that the terminal tests use.
-private let terminalId = TerminalId(rawValue: "terminal-1")
+private let terminalId = testTerminal
 
 /// The id of a second terminal, for the tests that need two terminals.
 private let otherTerminalId = TerminalId(rawValue: "terminal-2")
@@ -74,16 +74,6 @@ private func planUpdate(_ content: String) -> SessionUpdate {
 /// - Returns: The item.
 private func planItem(_ content: String) -> PlanEntry {
     PlanEntry(content: content, priority: .medium, status: .pending)
-}
-
-/// Makes a terminal-output-chunk update.
-///
-/// - Parameters:
-///   - text: The text of the chunk, which the update carries in base64.
-///   - terminal: The terminal that gets the bytes.
-/// - Returns: The update.
-private func terminalChunk(_ text: String, for terminal: TerminalId = terminalId) -> SessionUpdate {
-    .terminalOutputChunk(TerminalOutputChunk(data: Data(text.utf8).base64EncodedString(), terminalId: terminal))
 }
 
 extension ToolCallContent {
@@ -317,7 +307,7 @@ struct SessionModelFoldTests {
         model.apply(terminalChunk("cd"))
 
         #expect(model.transcript.first?.terminal === entry)
-        #expect(entry.bytes == Data("abcd".utf8))
+        #expect(try entry.bytes == Data("abcd".utf8))
     }
 
     @Test func terminalOutputSnapshotReplacesBytes() throws {
@@ -328,7 +318,7 @@ struct SessionModelFoldTests {
         model.apply(.terminalUpdate(TerminalUpdate(terminalId: terminalId, output: .value(snapshot))))
 
         #expect(model.transcript.first?.terminal === entry)
-        #expect(entry.bytes == Data("new".utf8))
+        #expect(try entry.bytes == Data("new".utf8))
     }
 
     @Test func interleavedTerminalChunksAccumulateForEachTerminal() throws {
@@ -351,7 +341,7 @@ struct SessionModelFoldTests {
         model.apply(.terminalOutputChunk(TerminalOutputChunk(data: notBase64, terminalId: terminalId)))
         model.apply(terminalChunk("still good"))
 
-        #expect(entry.bytes == Data("good still good".utf8))
+        #expect(try entry.bytes == Data("good still good".utf8))
     }
 
     @Test func aTerminalSnapshotThatIsNotBase64KeepsTheBytes() throws {
@@ -360,7 +350,7 @@ struct SessionModelFoldTests {
 
         model.apply(.terminalUpdate(TerminalUpdate(terminalId: terminalId, output: .value(TerminalOutput(data: notBase64)))))
 
-        #expect(entry.bytes == Data("kept".utf8))
+        #expect(try entry.bytes == Data("kept".utf8))
     }
 
     @Test func aTerminalReferenceOfAToolCallNamesTheIdOfItsTerminalEntry() throws {

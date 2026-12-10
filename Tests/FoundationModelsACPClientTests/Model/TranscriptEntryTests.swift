@@ -160,13 +160,13 @@ private let invalidUTF8Byte: UInt8 = 0xFF
     let terminalId = TerminalId(rawValue: "terminal-1")
     let first = try engineEntry(after: .terminalUpdate(TerminalUpdate(terminalId: terminalId)))
     let entry = try #require(TranscriptEntry(wire: first).terminal)
-    #expect(entry.bytes.isEmpty)
+    #expect(try entry.bytes.isEmpty)
 
     entry.update(from: try engineEntry(after: .terminalUpdate(fullTerminal)))
 
     #expect(entry.id == .wire(.terminal(terminalId)))
     #expect(entry.origin == .wire)
-    #expect(entry.bytes == Data("hi".utf8))
+    #expect(try entry.bytes == Data("hi".utf8))
     #expect(entry.text == "hi")
     #expect(entry.exitStatus == TerminalExitStatus(exitCode: 0))
     #expect(entry.command == "ls")
@@ -179,7 +179,7 @@ private let invalidUTF8Byte: UInt8 = 0xFF
     let chunk = TerminalOutputChunk(data: badBytes.base64EncodedString(), terminalId: TerminalId(rawValue: "terminal-1"))
     let entry = try #require(TranscriptEntry(wire: try engineEntry(after: .terminalOutputChunk(chunk))).terminal)
 
-    #expect(entry.bytes == badBytes)
+    #expect(try entry.bytes == badBytes)
     #expect(entry.text == "ok\u{FFFD}")
 }
 
@@ -284,7 +284,8 @@ private let invalidUTF8Byte: UInt8 = 0xFF
     let unknown = try #require(TranscriptEntry(wire: unknownWire).unknown)
 
     let fired = observationFires {
-        _ = (terminal.bytes, terminal.exitStatus, terminal.command, terminal.cwd, terminal.meta)
+        _ = (terminal.output, terminal.text, terminal.outputFailure, terminal.undecodableOutputCount)
+        _ = (terminal.exitStatus, terminal.command, terminal.cwd, terminal.meta)
         _ = (plan.planId, plan.entries, plan.meta, plan.unknownContent)
         _ = (unknown.type, unknown.raw, unknown.meta)
     } during: {
