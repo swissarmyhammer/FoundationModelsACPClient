@@ -52,23 +52,17 @@ private enum ReadOnlyFixtures {
     /// The updates of ``partialAnswer``, with the rest of the agent message.
     static let completeAnswer = partialAnswer + [agentChunk(text: "lo", message: "agent-1")]
 
-    /// The updates of a session with a terminal whose output came in two
-    /// chunks, and one turn after it.
-    static let chunkedTerminalThenTurn =
-        [terminalChunk("one "), terminalChunk("two")] + turn(firstTurnNumber)
+    /// The updates of a session with a terminal whose output has one chunk.
+    static let oneChunkTerminal = [terminalChunk("one ")]
+
+    /// The updates of ``oneChunkTerminal``, with a second output chunk.
+    static let twoChunkTerminal = oneChunkTerminal + [terminalChunk("two")]
+
+    /// The updates of ``twoChunkTerminal``, and one turn after them.
+    static let chunkedTerminalThenTurn = twoChunkTerminal + turn(firstTurnNumber)
 
     /// The updates of ``chunkedTerminalThenTurn`` and one more turn.
     static let chunkedTerminalThenTwoTurns = chunkedTerminalThenTurn + turn(secondTurnNumber)
-
-    /// Makes an output chunk of the one terminal of these tests.
-    ///
-    /// - Parameter text: The text of the chunk.
-    /// - Returns: The update.
-    static func terminalChunk(_ text: String) -> SessionUpdate {
-        .terminalOutputChunk(
-            TerminalOutputChunk(data: Data(text.utf8).base64EncodedString(), terminalId: TerminalId(rawValue: "terminal-1"))
-        )
-    }
 
     /// Makes the snapshot of updates, with the share title.
     ///
@@ -330,6 +324,25 @@ struct SessionModelReadOnlyTests {
         try shared.replace(with: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.chunkedTerminalThenTwoTurns))
 
         #expect(shared.transcript.prefix(before.count).map(\.objectIdentity) == before.map(\.objectIdentity))
+    }
+
+    @Test func aReplaceOfATerminalThatGotAChunkGivesEachChunkOneTime() throws {
+        let shared = SessionModel(snapshot: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.oneChunkTerminal), sessionId: testSession)
+
+        try shared.replace(with: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.twoChunkTerminal))
+
+        #expect(try shared.transcript.first?.terminal?.bytes == Data("one two".utf8))
+    }
+
+    @Test func aReplaceOfATerminalThatGotAChunkChangesItsEntryInPlace() throws {
+        let shared = SessionModel(snapshot: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.oneChunkTerminal), sessionId: testSession)
+        // The test holds the old entry, so no new object can take its
+        // address, and thus its identity.
+        let before = shared.transcript
+
+        try shared.replace(with: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.twoChunkTerminal))
+
+        #expect(shared.transcript.map(\.objectIdentity) == before.map(\.objectIdentity))
     }
 
     @Test func aReplaceChangesAChangedEntryInPlace() throws {

@@ -67,6 +67,48 @@ comments:
     - log: /private/tmp/claude-501/-Users-wballard-github-swissarmyhammer-FoundationModelsACPClient/d06225bc-ab9a-4bf7-8a8d-951ae63a2140/scratchpad/s2sccs1-test-full.log
     - next: review
   timestamp: 2026-12-10T20:39:24.544393+00:00
+- actor: claude-code
+  id: 01m9gty0hkr9aeyynk10rs6zyf
+  text: |-
+    ### commit — changed
+    - evidence: cfb5581 feat(model)!: keep terminal output in a host folder and report lost bytes (local on main, not pushed)
+    - next: review
+  timestamp: 2026-12-10T20:39:49.043888+00:00
+- actor: claude-code
+  id: 01m9gv0ekvz99j1mk7d8gzs4dx
+  text: |-
+    ### review — findings
+    - evidence: `review sha HEAD~1..HEAD` (cfb5581); counts: 2 findings, 2 confirmed, 0 refuted, 0 failed tasks; 13 files reviewed, 10 `.kanban/` files excluded by `.reviewignore`. Open: Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138 (`completeness/invariant-propagation`), Tests/FoundationModelsACPClientTests/Model/SessionModelTerminalOutputTests.swift:20 (`reuse/reuse`)
+    - next: implement both items in "## Review Findings (2026-12-10 14:39)"; the card stays in review
+  timestamp: 2026-12-10T20:41:08.987608+00:00
+- actor: claude-code
+  id: 01m9gv0rj0ecramaz1w25m4z6a
+  text: |-
+    ### finish iteration 1 — findings
+    - implement: changed — 13 files
+    - test: green — swift test (remote), 1032 passed
+    - commit: cfb5581
+    - review: findings — Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138 (completeness/invariant-propagation: a changed terminal's first chunk is applied again on replace), Tests/FoundationModelsACPClientTests/Model/SessionModelTerminalOutputTests.swift:20 (reuse/reuse: two fixtures build the same chunk)
+  timestamp: 2026-12-10T20:41:19.168150+00:00
+- actor: claude-code
+  id: 01m9gvdbp1g70anyjcaa4epxa7
+  text: |-
+    ### implement — stuck
+    - evidence: `/tmp/sah-build-remote swift test --force-resolved-versions` exit 0, 1034 tests in 82 suites passed, only the mlx "missing creator" warning. Not committed. Logs: scratchpad `s2sccs1-fix1-red.log` (the two new tests, run BEFORE any production or fixture change: 26 of 26 passed) and `s2sccs1-fix1-full.log`.
+    - files: Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift (doc comment only), Tests/FoundationModelsACPClientTests/SessionUpdateFixtures.swift, Tests/FoundationModelsACPClientTests/Model/SessionModelReadOnlyTests.swift, .../SessionModelTerminalOutputTests.swift, .../SessionModelFoldTests.swift
+    - finding 2 (reuse): done. One shared `terminalChunk(_:for:)` and `testTerminal` in SessionUpdateFixtures.swift. The three copies (ReadOnly, TerminalOutput, Fold) are removed.
+    - finding 1 (invariant-propagation): BLOCKED, left unchecked. The claimed "one one two" does not happen. `AccumulatedTerminal.replayUpdates` (FoundationModelsACP) gives as first update a `terminal_update` whose `output` SNAPSHOT is the first chunk. A snapshot replaces the bytes, it does not append. The later chunks then append to it. So the live model goes "one " -> "one " -> "one two".
+    - proof: `aReplaceOfATerminalThatGotAChunkGivesEachChunkOneTime` (bytes == "one two", the test the finding asks for) and `aReplaceOfATerminalThatGotAChunkChangesItsEntryInPlace` (same entry object, so the rebuild fallback did not hide a doubled chunk) both pass with no production change. Also, `changeInPlace` returns true only when `wireEntries == newer.entries`; else `replace(with:)` rebuilds. So wrong bytes cannot stay after a replace.
+    - no code change for the finding: no failing test can exist for it (TDD). Its option "rebuild when the output is not a pure extension" would also go against the documented contract of `replace(with:)` ("An entry that changed keeps its object, its id and its position").
+    - next: a person decides. Proposal: check off finding 1 as not reproducible; the two tests and one new sentence in the doc comment of `changeInPlace` keep the behavior.
+  timestamp: 2026-12-10T20:48:11.969882+00:00
+- actor: claude-code
+  id: 01m9gvhk0d0xzr620e25kqqegh
+  text: |-
+    ### test — green
+    - evidence: `/tmp/sah-build-remote swift test --force-resolved-versions` (one run, uncommitted review fixes) — exit 0; 1034 tests in 82 suites passed, 0 failed, 0 skipped; the only build warning is the documented mlx "missing creator" one. The build was incremental; the log of the earlier full run that followed the last source edits (s2sccs1-fix1-full.log) also shows no other build warning. The repo has no .swift-format file. The `warning FoundationModelsACPClient.client:` lines in the log are runtime logger output during the tests, not build diagnostics.
+    - next: review
+  timestamp: 2026-12-10T20:50:30.541187+00:00
 position_column: doing
 position_ordinal: '80'
 title: Optional SessionUpdateBufferLimits of FoundationModelsACP, and the limits of the pending events
@@ -90,3 +132,14 @@ FoundationModelsACP 8ad82ee (2026-12-06) changes `SessionUpdateBufferLimits`: `m
 
 - With the default limits, each pending event of a session gets to its model, also for more than 1024 events and more than 64 sessions.
 - With a limit that the host gives, the model gets `hasMissedUpdates`, as today.
+
+## Review Findings (2026-12-10 14:39)
+
+> Scope: `review sha HEAD~1..HEAD` — reviewed the diffs only — lines this change added or modified. 13 file(s) reviewed, 10 not reviewed.
+
+> 10 file(s) not reviewed — excluded by an ignore rule:
+> - `.kanban/ (from .reviewignore)` — 10 file(s)
+
+- [ ] `Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138` `completeness/invariant-propagation` — changeInPlace applies every replay update of a changed entry to the live model, not only the part the live model lacks. A terminal that grows from one chunk to two is not in `unchanged`, so its first chunk is applied again. The live engine already holds "one ", so the appended output becomes "one one two". Only the unchanged-terminal case is covered by the new test, so the fix is correct only where the terminal did not change. For a changed terminal, apply only the updates that add output beyond what the live entry already holds, or rebuild the model when a changed entry's output is not a pure extension. Add a test where an older snapshot holds one chunk and the newer snapshot holds two chunks, and assert that the bytes equal "one two" after the replace.
+  - BLOCKED (2026-12-10): the bug does not reproduce. The requested test passes on unchanged cfb5581 production code. See the comments. A person must decide.
+- [x] `Tests/FoundationModelsACPClientTests/Model/SessionModelTerminalOutputTests.swift:20` `reuse/reuse` — `TerminalOutputFixtures.goodChunk` rebuilds the same terminal output chunk that the new `ReadOnlyFixtures.terminalChunk(_:)` already builds. Two fixtures for one capability drift apart: a change to the chunk shape would have to be made in both places. Use one shared helper. Either have `goodChunk` call `ReadOnlyFixtures.terminalChunk(chunkText)`, or move `terminalChunk(_:)` to a fixture both test files can reach and have both call it.

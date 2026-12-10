@@ -116,7 +116,10 @@ extension SessionModel {
     ///
     /// The model applies, through ``apply(_:)``, each replay update of each
     /// newer entry that is different or new, in engine order. The engine
-    /// changes a known entry in place and adds a new entry at the end.
+    /// changes a known entry in place and adds a new entry at the end. The
+    /// replay updates of a terminal start with an output snapshot, which
+    /// replaces the output that the model holds. Thus the model gets no chunk
+    /// two times.
     ///
     /// - Parameter newer: An engine that replayed the updates of the newer
     ///   snapshot.

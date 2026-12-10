@@ -8,7 +8,7 @@ import Testing
 // entry tells that the output is not complete.
 
 /// The terminal of these tests.
-private let terminalId = TerminalId(rawValue: "terminal-1")
+private let terminalId = testTerminal
 
 /// The text of the one good chunk of these tests.
 private let chunkText = "abcd"
@@ -17,9 +17,7 @@ private let chunkText = "abcd"
 @MainActor
 private enum TerminalOutputFixtures {
     /// An output chunk with ``chunkText``.
-    static let goodChunk = SessionUpdate.terminalOutputChunk(
-        TerminalOutputChunk(data: Data(chunkText.utf8).base64EncodedString(), terminalId: terminalId)
-    )
+    static let goodChunk = terminalChunk(chunkText)
 
     /// An output chunk whose data is not valid base64.
     static let undecodableChunk = SessionUpdate.terminalOutputChunk(
