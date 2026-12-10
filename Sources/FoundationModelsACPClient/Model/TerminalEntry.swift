@@ -1,6 +1,5 @@
 import Foundation
 import FoundationModelsACP
-import Logging
 import Observation
 
 /// An agent-owned terminal, as an observable transcript entry.
@@ -27,20 +26,26 @@ public final class TerminalEntry: ObservableTranscriptEntry {
     /// `TerminalOutputBytes.data(in:)` when a part is sufficient.
     public internal(set) var output = AccumulatedTerminal().output
 
+    /// Tells that output bytes are lost because a write to the output file
+    /// failed, for example on a full disk. It is `nil` when no write failed.
+    ///
+    /// When it is not `nil`, ``output`` is not complete.
+    public internal(set) var outputFailure: TerminalOutputFailure?
+
+    /// The number of output updates (chunks and snapshots) since the last
+    /// good snapshot whose data was not valid base64. Their bytes are not in
+    /// ``output``.
+    ///
+    /// When the number is not 0, ``output`` is not complete.
+    public internal(set) var undecodableOutputCount = 0
+
     /// All output bytes of the terminal. Each read makes a copy.
     ///
-    /// The engine of the session model keeps the output in memory, so the
-    /// read does not fail. If it fails, the log records the error, and the
-    /// value is empty.
+    /// - Throws: `POSIXError` when the output is in a file that cannot be
+    ///   read. The code is `ENOENT` when the file is missing.
     public var bytes: Data {
-        do {
-            return try output.data()
-        } catch {
-            Logger(label: ACPClientTelemetry.logLabel).error(
-                "The output of a terminal cannot be read.",
-                metadata: ["error.type": "\(type(of: error))"]
-            )
-            return Data()
+        get throws {
+            try output.data()
         }
     }
 
@@ -56,11 +61,21 @@ public final class TerminalEntry: ObservableTranscriptEntry {
     /// The `_meta` field of the terminal.
     public internal(set) var meta: JSONValue?
 
-    /// The output as text. Bytes that are not valid UTF-8 become the
-    /// replacement character U+FFFD, so the text never fails.
+    /// All of the output as text, so each read makes a copy.
+    ///
+    /// Bytes that are not valid UTF-8 become the replacement character
+    /// U+FFFD. When bytes are lost (``outputFailure``), or when the output
+    /// file cannot be read, a line in brackets tells it, so the text never
+    /// fails.
     public var text: String {
-        String(decoding: bytes, as: UTF8.self)
+        // The text comes from the engine terminal, which is not observed.
+        // These reads make an observer of the text see each change of it.
+        _ = (output, outputFailure)
+        return engineTerminal.outputText
     }
+
+    /// The terminal of the engine entry at the last update.
+    @ObservationIgnored private var engineTerminal = AccumulatedTerminal()
 
     /// Makes the entry for a terminal from the wire.
     ///
@@ -80,7 +95,10 @@ public final class TerminalEntry: ObservableTranscriptEntry {
             recordKindMismatch()
             return
         }
+        engineTerminal = terminal
         assign(terminal.output, to: \.output)
+        assign(terminal.outputFailure, to: \.outputFailure)
+        assign(terminal.undecodableOutputCount, to: \.undecodableOutputCount)
         assign(terminal.exitStatus.currentValue, to: \.exitStatus)
         assign(terminal.command.currentValue, to: \.command)
         assign(terminal.cwd.currentValue, to: \.cwd)

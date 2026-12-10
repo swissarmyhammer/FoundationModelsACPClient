@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import struct FoundationModelsExtras.ToolOutputFile
 import Logging
 import Observation
 
@@ -401,7 +402,7 @@ public final class SessionModel: Identifiable {
     @ObservationIgnored var isStreamAttached = false
 
     /// The merge engine that holds the merge rules and the merged state.
-    @ObservationIgnored private var engine = SessionMergeEngine()
+    @ObservationIgnored private var engine: SessionMergeEngine
 
     /// The state that the running replay with history cleared, or `nil` when
     /// no such replay runs.
@@ -451,8 +452,9 @@ public final class SessionModel: Identifiable {
         engine.entries
     }
 
-    /// The entries of ``wireEntries`` as session updates: one update for
-    /// each entry, in engine order.
+    /// The entries of ``wireEntries`` as session updates, in engine order.
+    /// Each entry gives one update, but a terminal whose output came in more
+    /// than one chunk gives more.
     ///
     /// The merge engine makes these updates from the same entries as
     /// ``wireEntries``. When an empty merge engine applies them, it gets the
@@ -609,6 +611,9 @@ public final class SessionModel: Identifiable {
     ///     the built-in extensions only.
     ///   - isReadOnly: Whether the model is read-only. Only the initializer
     ///     of a snapshot gives `true`. See ``isReadOnly``.
+    ///   - terminalOutputFolder: The folder in which the model keeps the
+    ///     output of its terminals as files, or `nil` to keep the output in
+    ///     memory.
     init(
         sessionId: SessionId,
         requestSender: any SessionRequestSender,
@@ -617,8 +622,10 @@ public final class SessionModel: Identifiable {
         now: @escaping @Sendable () -> Date = Date.init,
         logger: ACPLogger = .disabled,
         extensionFactories: [SessionExtensionFactory] = BuiltInClientModelExtensions.sessionFactories,
-        isReadOnly: Bool = false
+        isReadOnly: Bool = false,
+        terminalOutputFolder: URL? = nil
     ) {
+        engine = SessionMergeEngine(terminalOutputFile: terminalOutputFolder.map(Self.terminalOutputFiles(in:)))
         self.sessionId = sessionId
         self.isReadOnly = isReadOnly
         sessionExtensions = SessionExtensions(extensionFactories, for: sessionId)
@@ -642,6 +649,17 @@ public final class SessionModel: Identifiable {
         elicitations.didResolve = { pending, response in
             requestSender.didAnswerElicitation(pending.id, with: response)
         }
+    }
+
+    /// Makes the function that gives the merge engine a new file for the
+    /// output of a terminal. Only the user can read the file.
+    ///
+    /// - Parameter folder: The folder of the files. The function makes it
+    ///   when it does not exist.
+    /// - Returns: The function, which throws the `POSIXError` of a folder or
+    ///   a file that cannot be made.
+    private nonisolated static func terminalOutputFiles(in folder: URL) -> @Sendable (TerminalId) throws -> URL {
+        { _ in try ToolOutputFile.create(in: folder, named: "terminal").url }
     }
 
     /// Makes a function that gives the time on a clock from now to the call.

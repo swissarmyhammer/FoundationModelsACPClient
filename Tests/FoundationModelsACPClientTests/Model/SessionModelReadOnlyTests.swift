@@ -52,6 +52,24 @@ private enum ReadOnlyFixtures {
     /// The updates of ``partialAnswer``, with the rest of the agent message.
     static let completeAnswer = partialAnswer + [agentChunk(text: "lo", message: "agent-1")]
 
+    /// The updates of a session with a terminal whose output came in two
+    /// chunks, and one turn after it.
+    static let chunkedTerminalThenTurn =
+        [terminalChunk("one "), terminalChunk("two")] + turn(firstTurnNumber)
+
+    /// The updates of ``chunkedTerminalThenTurn`` and one more turn.
+    static let chunkedTerminalThenTwoTurns = chunkedTerminalThenTurn + turn(secondTurnNumber)
+
+    /// Makes an output chunk of the one terminal of these tests.
+    ///
+    /// - Parameter text: The text of the chunk.
+    /// - Returns: The update.
+    static func terminalChunk(_ text: String) -> SessionUpdate {
+        .terminalOutputChunk(
+            TerminalOutputChunk(data: Data(text.utf8).base64EncodedString(), terminalId: TerminalId(rawValue: "terminal-1"))
+        )
+    }
+
     /// Makes the snapshot of updates, with the share title.
     ///
     /// - Parameter updates: The updates of the session.
@@ -300,6 +318,18 @@ struct SessionModelReadOnlyTests {
         try shared.replace(with: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.fourTurns))
 
         #expect(Array(shared.transcript.map(\.id).prefix(before.count)) == before)
+    }
+
+    @Test func aReplaceAfterATerminalOfTwoChunksKeepsTheObjectOfEachOldEntry() throws {
+        let older = ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.chunkedTerminalThenTurn)
+        let shared = SessionModel(snapshot: older, sessionId: testSession)
+        // The test holds the old entries, so no new object can take the
+        // address, and thus the identity, of an old one.
+        let before = shared.transcript
+
+        try shared.replace(with: ReadOnlyFixtures.snapshot(of: ReadOnlyFixtures.chunkedTerminalThenTwoTurns))
+
+        #expect(shared.transcript.prefix(before.count).map(\.objectIdentity) == before.map(\.objectIdentity))
     }
 
     @Test func aReplaceChangesAChangedEntryInPlace() throws {

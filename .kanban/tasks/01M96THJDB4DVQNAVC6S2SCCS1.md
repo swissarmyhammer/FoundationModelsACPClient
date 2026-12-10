@@ -37,7 +37,37 @@ comments:
     - `TerminalEntry` does not show `undecodableOutputCount` or `outputFailure`.
     - The engine of the session model keeps the output in memory. It does not use `SessionMergeEngine(terminalOutputFile:)` yet.
   timestamp: 2026-12-07T01:02:52.582705+00:00
-position_column: todo
+- actor: claude-code
+  id: 01m9grg3whmn9xmacqap5wkzyx
+  text: |-
+    Research at head f10a4d1 (ACP b0f1bda). All four "not done" items of the last comment are still open in the code:
+
+    1. `ConnectionModel.closedSessionLimit = 1024` has no source. It bounds `closedSessionIds` and `sessionsWithMissedEvents`. Plan: remove it, both become plain sets (the router of ACP keeps its missed marks with no limit too).
+    2. The test `aResumeAfterACancelledStartedResumeEndsItsReplayOnlyAtItsOwnMarker` is not honest: `session.attach(heldSubscription(...))` adds a SECOND feed. The connection consumer (`subscribeToAllSessions`) still feeds the model at once, so nothing is held. Plan: hold the consumer with `beforeApplyingEvent`.
+    3. `TerminalEntry` shows neither `undecodableOutputCount` nor `outputFailure`.
+    4. The engine of `SessionModel` is `SessionMergeEngine()`. Plan: the host gives a folder for each session.
+
+    Also found (comment 2, item 4): `SessionModel.changeInPlace(to:)` indexes `transcriptUpdates[entryIndex]`. A terminal of more than one chunk gives more than one update, so the indexes shift and a share update rebuilds the whole transcript.
+  timestamp: 2026-12-10T19:57:16.561096+00:00
+- actor: claude-code
+  id: 01m9gtmvph6wb27f0s574kfxxd
+  text: |-
+    ### implement — changed
+    - evidence: `/tmp/sah-build-remote swift test --force-resolved-versions` exit 0, 1032 tests in 82 suites passed, only the known warning (mlx-swift_Cmlx.bundle). Not committed.
+    - done: (1) `closedSessionLimit` (1024) is removed; the closed sessions and the missed sessions are plain sets with no limit. (2) The cancelled-resume test fed the model twice (the connection consumer plus a held per-session stream); it now holds the one real consumer with `beforeApplyingEvent`. With `ReplayRequests.didFinish` temporarily broken it fails. `heldSubscription` is removed. (3) `TerminalEntry` has `outputFailure` and `undecodableOutputCount`. (4) `ConnectionModel.init` takes `terminalOutputFolder`; each session model keeps terminal output in files of its folder (`ToolOutputFile`). (5) `SessionModel.replace(with:)` applied `transcriptUpdates[entryIndex]`, so a terminal of two chunks rebuilt the whole transcript; fixed.
+    - public API: new `ConnectionModel.init` parameter `terminalOutputFolder: (@Sendable (SessionId) -> URL)? = nil`; new `TerminalEntry.outputFailure` and `TerminalEntry.undecodableOutputCount`; `TerminalEntry.bytes` now throws (before: empty data on a read failure); `TerminalEntry.text` is now `AccumulatedTerminal.outputText`, with a line in brackets for lost bytes or a missing file.
+    - note for review: the older tests of `replace(with:)` compare `ObjectIdentifier`s of objects that can already be freed, so a rebuild can pass them. The new test holds the old entries. The older tests are not changed.
+    - next: /review
+  timestamp: 2026-12-10T20:34:49.169604+00:00
+- actor: claude-code
+  id: 01m9gtx8m0d43s38k9aek2rfz5
+  text: |-
+    ### test — green
+    - evidence: `/tmp/sah-build-remote swift test --force-resolved-versions` (one full run, working tree uncommitted) exit 0; Swift Testing: 1032 tests in 82 suites passed, 0 failed, 0 skipped (XCTest: 0 tests); the only warning is the documented "missing creator for mutated node ... mlx-swift_Cmlx.bundle". No .swift-format file in the repo, so `swift format lint` was not run. IntegrationTests package was not run. No code changes made by this step.
+    - log: /private/tmp/claude-501/-Users-wballard-github-swissarmyhammer-FoundationModelsACPClient/d06225bc-ab9a-4bf7-8a8d-951ae63a2140/scratchpad/s2sccs1-test-full.log
+    - next: review
+  timestamp: 2026-12-10T20:39:24.544393+00:00
+position_column: doing
 position_ordinal: '80'
 title: Optional SessionUpdateBufferLimits of FoundationModelsACP, and the limits of the pending events
 ---
