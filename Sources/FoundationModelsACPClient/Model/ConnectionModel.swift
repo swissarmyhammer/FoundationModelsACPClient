@@ -163,7 +163,7 @@ public final class ConnectionModel {
     /// The `terminal` auth method whose terminal login succeeded, or `nil`
     /// when there is none. The login does not authenticate the connection
     /// that was open, so the model keeps the method across
-    /// ``connect(over:logger:bufferLimits:client:)`` until the next
+    /// ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` until the next
     /// ``initialize(_:)`` succeeds.
     @ObservationIgnored var pendingTerminalLogin: AuthMethodId?
 
@@ -344,12 +344,12 @@ public final class ConnectionModel {
     @ObservationIgnored private let now: @Sendable () -> Date
 
     /// The diagnostic sink of the connection when
-    /// ``connect(over:logger:bufferLimits:client:)`` gets no logger of its
+    /// ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` gets no logger of its
     /// own.
     @ObservationIgnored private let logger: ACPLogger
 
     /// The diagnostic sink of the last connection: the logger given to
-    /// ``connect(over:logger:bufferLimits:client:)``, or ``logger`` when that
+    /// ``connect(over:logger:requestTimeLimit:bufferLimits:client:)``, or ``logger`` when that
     /// call got none. Before the first connection, it is ``logger``.
     @ObservationIgnored private(set) var connectionLogger: ACPLogger
 
@@ -441,6 +441,9 @@ public final class ConnectionModel {
     ///   - logger: The diagnostic sink of this connection, or `nil` for the
     ///     logger given to ``init(coalescingCadence:clock:now:logger:identitySource:)``; never
     ///     stdout.
+    ///   - requestTimeLimit: How long each request of the connection that
+    ///     gives no time limit of its own waits for the response of the
+    ///     agent. The host states it; this library states no value.
     ///   - bufferLimits: The limits on the `session/update` notifications that
     ///     the connection keeps for a session with no subscriber, for example
     ///     the updates that come before a `session/new` response. Past a
@@ -451,6 +454,7 @@ public final class ConnectionModel {
     public func connect(
         over transport: any ACPTransport,
         logger: ACPLogger? = nil,
+        requestTimeLimit: RequestTimeLimit,
         bufferLimits: SessionUpdateBufferLimits = .default,
         client wrap: @escaping @Sendable @MainActor (any Client) -> any Client = { $0 }
     ) async -> ClientSideConnection {
@@ -489,6 +493,7 @@ public final class ConnectionModel {
         let opened = await ClientSideConnection(
             stream: transport,
             logger: connectionLogger,
+            requestTimeLimit: requestTimeLimit,
             bufferLimits: bufferLimits
         ) { _ in served }
         pendingLimits = bufferLimits
@@ -533,7 +538,7 @@ public final class ConnectionModel {
     /// `ConnectionCloseReason.endOfInput`.
     ///
     /// With no open connection, the call returns at once and changes
-    /// nothing. After this call, ``connect(over:logger:bufferLimits:client:)``
+    /// nothing. After this call, ``connect(over:logger:requestTimeLimit:bufferLimits:client:)``
     /// can make a new connection.
     public func disconnect() async {
         guard let connection else { return }
@@ -566,7 +571,7 @@ public final class ConnectionModel {
 
     /// Adds an extension to the model. See ``ClientModelExtension``.
     ///
-    /// Each later ``connect(over:logger:bufferLimits:client:)`` makes a new
+    /// Each later ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` makes a new
     /// connection state for the extension, and serves its handlers. Add each
     /// extension before the connect: the connection reads its handlers one
     /// time, when it opens. While a connection is open, the call has no
@@ -605,7 +610,7 @@ public final class ConnectionModel {
 
     /// Gives the connection state of an extension for the last connection.
     ///
-    /// Each ``connect(over:logger:bufferLimits:client:)`` makes a new state
+    /// Each ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` makes a new state
     /// for each extension, so the call gives a new state after each connect.
     /// After a close, the call gives the state of the closed connection until
     /// the next connect.

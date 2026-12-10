@@ -48,7 +48,7 @@ final class RawBurstAgent: Sendable {
         let agent = RawBurstAgent(transport: agentEnd, burst: burst)
         let agentRun = Task { try await agent.run() }
         let model = ConnectionModel(coalescingCadence: .zero)
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         do {
             _ = try await model.initialize(makeInitializeRequest())
             let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))

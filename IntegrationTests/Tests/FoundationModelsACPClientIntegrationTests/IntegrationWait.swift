@@ -167,7 +167,11 @@ func agentsCalls(in session: SessionModel) -> [ToolCallEntry] {
 @MainActor
 func connectedModel(over transport: any ACPTransport, clientName: String) async throws -> ConnectionModel {
     let model = ConnectionModel(coalescingCadence: .zero)
-    _ = await model.connect(over: transport)
+    // A real agent process: a prompt waits on a language model, and no
+    // source names a bound for that wait, so the connection states no limit.
+    // A missing reply fails through the waits of the test, or through the
+    // `.timeLimit` of a test that states one.
+    _ = await model.connect(over: transport, requestTimeLimit: .noLimit)
     do {
         _ = try await model.initialize(.integrationTest(clientName: clientName))
     } catch {

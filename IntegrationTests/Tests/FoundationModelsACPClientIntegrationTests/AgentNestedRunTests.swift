@@ -181,7 +181,13 @@ struct AgentNestedRunTests {
             let agentProcess = try await run.startAgent()
             defer { agentProcess.shutdown() }
             let trace = TraceTransport(wrapping: agentProcess.transport, connection: firstConnection)
-            let connection = await ClientSideConnection(stream: trace) { _ in DecliningClient() }
+            // A real agent process: no source names a bound for its replies,
+            // so the connection states no limit. The `.timeLimit` of the test
+            // fails a missing reply.
+            let connection = await ClientSideConnection(
+                stream: trace,
+                requestTimeLimit: .noLimit
+            ) { _ in DecliningClient() }
             let all = connection.subscribeToAllSessions()
             _ = try await connection.initialize(.integrationTest(clientName: nestedClientName))
             let created = try await connection.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: run.workspace.path)))

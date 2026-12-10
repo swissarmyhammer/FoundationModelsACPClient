@@ -431,7 +431,7 @@ struct ConnectionModelInitializeTests {
         try await connected.initialize()
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await connected.model.connect(over: clientEnd)
+        _ = await connected.model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
 
         #expect(CapabilityFlags(of: connected.model) == .none)
         #expect(connected.model.initializeResponse == nil)
@@ -492,7 +492,7 @@ struct ConnectionModelInitializeTests {
         try await connected.initialize()
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await connected.model.connect(over: clientEnd)
+        _ = await connected.model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
 
         #expect(connected.model.sah == nil)
         #expect(connected.model.graphQLEndpoints.isEmpty)

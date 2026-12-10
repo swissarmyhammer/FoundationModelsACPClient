@@ -83,7 +83,10 @@ private struct TunnelAgent {
         let root = try IntegrationTemporaryDirectory.make(prefix: temporaryDirectoryPrefix)
         let (process, workspace) = try await startProcess(in: root)
         let model = ConnectionModel(coalescingCadence: .zero)
-        _ = await model.connect(over: process.transport)
+        // A real agent process answers each request after its own work, and
+        // no source names a bound for that work, so the connection states no
+        // limit; the close of the agent process ends a request that waits.
+        _ = await model.connect(over: process.transport, requestTimeLimit: .noLimit)
         do {
             _ = try await model.initialize(.integrationTest(clientName: clientName))
             let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: workspace.path)))

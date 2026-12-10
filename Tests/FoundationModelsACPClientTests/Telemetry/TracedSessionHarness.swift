@@ -155,7 +155,10 @@ struct TracedSessionHarness {
         self.builtAgents = builtAgents
         self.prompt = prompt
         self.cwd = cwd ?? FileManager.default.currentDirectoryPath
-        agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             let stub = ScriptedStubAgent(
                 connection: connection,
                 session: testSession,
@@ -174,7 +177,7 @@ struct TracedSessionHarness {
         }
         // A zero cadence, so each chunk is in the model when it arrives.
         model = ConnectionModel(coalescingCadence: .zero, clock: ContinuousClock(), logger: logger)
-        _ = await model.connect(over: clientEnd) { router in
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit) { router in
             switch permissionRoute {
             case .decline: PermissionDecliningClient(router: router)
             case .model: router

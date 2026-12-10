@@ -107,7 +107,10 @@ struct ConnectedStub<Stub: Agent & Sendable> {
     ) async throws -> Self {
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let built = Mutex<Stub?>(nil)
-        let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        let agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             let stub = makeStub(connection)
             built.withLock { $0 = stub }
             return stub
@@ -116,7 +119,11 @@ struct ConnectedStub<Stub: Agent & Sendable> {
         for clientExtension in extensions {
             model.addExtension(clientExtension)
         }
-        _ = await model.connect(over: clientEnd, bufferLimits: bufferLimits)
+        _ = await model.connect(
+            over: clientEnd,
+            requestTimeLimit: inProcessRequestTimeLimit,
+            bufferLimits: bufferLimits
+        )
         _ = try await model.initialize(makeInitializeRequest())
         let root = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))
         let agent = try #require(built.withLock { $0 })

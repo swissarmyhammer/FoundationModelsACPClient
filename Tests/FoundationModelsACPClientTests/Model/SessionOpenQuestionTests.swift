@@ -149,11 +149,14 @@ private struct OpenQuestionConnection {
     init(timing: QuestionTiming) async throws {
         let answers = AgentAnswers()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             OpenQuestionStubAgent(connection: connection, timing: timing, answers: answers)
         }
         model = ConnectionModel(coalescingCadence: .zero)
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         _ = try await model.initialize(makeInitializeRequest())
         self.answers = answers
     }
@@ -503,7 +506,7 @@ private struct RawOpenQuestionConnection {
         if holdsTheRegister {
             Self.holdTheRegisterOfTheTestSession(of: model, answers: answers)
         }
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         do {
             _ = try await model.initialize(makeInitializeRequest())
         } catch {

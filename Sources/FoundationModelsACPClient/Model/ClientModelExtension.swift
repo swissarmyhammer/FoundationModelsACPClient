@@ -5,7 +5,7 @@ import FoundationModelsACP
 /// and for each session, and takes the session updates that it knows.
 ///
 /// A host adds an extension with ``ConnectionModel/addExtension(_:)``
-/// before ``ConnectionModel/connect(over:logger:bufferLimits:client:)``.
+/// before ``ConnectionModel/connect(over:logger:requestTimeLimit:bufferLimits:client:)``.
 /// Each connect makes a new connection state for each extension with
 /// ``makeConnectionState()``, and then asks each extension to register its
 /// handlers with ``registerHandlers(into:context:)``. The host reads the

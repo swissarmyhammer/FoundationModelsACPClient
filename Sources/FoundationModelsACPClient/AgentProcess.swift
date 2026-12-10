@@ -144,7 +144,7 @@ public struct AgentProcess: Sendable {
     public let currentDirectory: String?
 
     /// The transport wired to the agent's stdio. Hand it to
-    /// ``ConnectionModel/connect(over:logger:bufferLimits:client:)``.
+    /// ``ConnectionModel/connect(over:logger:requestTimeLimit:bufferLimits:client:)``.
     public let transport: any ACPTransport
 
     /// The shared, class-backed process bookkeeping every copy of this

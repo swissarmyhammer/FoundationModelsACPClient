@@ -53,14 +53,17 @@ private struct WithdrawalSession {
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let built = Mutex<MailOrderStubAgent?>(nil)
         self.agentEnd = agentEnd
-        agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             let stub = MailOrderStubAgent(connection: connection, messageIds: [])
             built.withLock { $0 = stub }
             return stub
         }
         let model = ConnectionModel(coalescingCadence: .zero)
         self.model = model
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         do {
             _ = try await model.initialize(makeInitializeRequest())
             session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: "/")))

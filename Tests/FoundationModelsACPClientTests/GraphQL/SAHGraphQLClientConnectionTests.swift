@@ -65,7 +65,7 @@ private struct TunnelConnection {
     ) async throws -> TunnelConnection {
         let made = ThreadSafeBuffer<GraphQLTunnelStubAgent>()
         let connections = ThreadSafeBuffer<AgentSideConnection>()
-        let model = await InProcessAgent.makeConnection { connection in
+        let model = await InProcessAgent.makeConnection(requestTimeLimit: inProcessRequestTimeLimit) { connection in
             let agent = makeAgent(connection)
             made.append(agent)
             connections.append(connection)
@@ -156,12 +156,15 @@ private struct RecordedTunnelConnection {
         let lines = ThreadSafeBuffer<String>()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let recordedAgentEnd = FrameRecordingTransport(wrapping: agentEnd) { lines.append($0) }
-        let agentConnection = await AgentSideConnection(stream: recordedAgentEnd) { connection in
+        let agentConnection = await AgentSideConnection(
+            stream: recordedAgentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             GraphQLTunnelStubAgent(
                 connection: connection, endpointList: [requestEndpoint], initializeMeta: initializeMeta)
         }
         let model = ConnectionModel()
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         do {
             _ = try await model.initialize(makeInitializeRequest())
         } catch {

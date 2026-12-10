@@ -36,7 +36,7 @@ extension ConnectionModel {
     /// the open connection.
     ///
     /// A session of an earlier connection can still send requests after
-    /// ``connect(over:logger:bufferLimits:client:)`` made a new connection.
+    /// ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` made a new connection.
     /// Its `-32000` answer tells nothing about the new connection, so it
     /// changes nothing.
     ///

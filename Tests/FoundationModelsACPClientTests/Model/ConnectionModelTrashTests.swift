@@ -103,11 +103,14 @@ private enum TrashFixtures {
             options: options
         )
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        let agentConnection = await AgentSideConnection(stream: agentEnd) { _ in
+        let agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { _ in
             TrashStubAgent(store: store, newSessionId: newId)
         }
         let model = ConnectionModel(coalescingCadence: .zero, logger: logger)
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         _ = try await model.initialize(makeInitializeRequest())
         return Connected(model: model, store: store, agentConnection: agentConnection)
     }
@@ -626,7 +629,7 @@ struct ConnectionModelTrashTests {
         defer { await connected.model.disconnect() }
         try await connected.model.refreshTrashedSessions()
 
-        _ = await connected.model.connect(over: InMemoryTransport.pair().0)
+        _ = await connected.model.connect(over: InMemoryTransport.pair().0, requestTimeLimit: inProcessRequestTimeLimit)
 
         #expect(connected.model.trashedSessions.isEmpty)
     }

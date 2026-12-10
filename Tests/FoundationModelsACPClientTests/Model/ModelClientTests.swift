@@ -38,11 +38,14 @@ private struct RoutedModel {
         let messages = ThreadSafeBuffer<String>()
         self.messages = messages
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             ScriptedStubAgent(connection: connection, session: testSession, script: [])
         }
         model = ConnectionModel(logger: ACPLogger { messages.append($0) })
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
     }
 
     /// Makes the model of the test session and opens it.

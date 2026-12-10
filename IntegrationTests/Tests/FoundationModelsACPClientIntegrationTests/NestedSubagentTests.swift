@@ -94,7 +94,10 @@ struct NestedSubagentTests {
             .startExecutable(LiveAgentServerBuild.acpTestAgent, arguments: ["--scenario", "nested-subagents"])
         defer { agentProcess.shutdown() }
         let model = ConnectionModel(coalescingCadence: .zero)
-        _ = await model.connect(over: agentProcess.transport)
+        // A real agent process: no source names a bound for its replies, so
+        // the connection states no limit. The scenario agent replies at once,
+        // and a missing reply fails through the waits of the test.
+        _ = await model.connect(over: agentProcess.transport, requestTimeLimit: .noLimit)
         defer { await model.disconnect() }
         _ = try await model.initialize(.integrationTest(clientName: clientName))
 
@@ -161,7 +164,13 @@ struct NestedSubagentTests {
             .startExecutable(LiveAgentServerBuild.acpTestAgent, arguments: ["--scenario", "nested-subagents"])
         defer { agentProcess.shutdown() }
         let client = RecordingClient()
-        let connection = await ClientSideConnection(stream: agentProcess.transport) { _ in client }
+        // A real agent process: no source names a bound for its replies, so
+        // the connection states no limit. A missing reply fails through the
+        // waits of the test.
+        let connection = await ClientSideConnection(
+            stream: agentProcess.transport,
+            requestTimeLimit: .noLimit
+        ) { _ in client }
         // The subscription starts before the first request, so it holds every
         // event from the start of the connection.
         let all = connection.subscribeToAllSessions()

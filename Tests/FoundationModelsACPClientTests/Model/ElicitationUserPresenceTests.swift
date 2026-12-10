@@ -42,10 +42,13 @@ private struct PresenceHarness {
     ///   through it.
     func connect() async -> AgentSideConnection {
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        let agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        let agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             ScriptedStubAgent(connection: connection, session: testSession, script: [])
         }
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         return agentConnection
     }
 

@@ -1386,7 +1386,7 @@ struct ConnectionModelSessionTests {
 /// A `Client` that stands in front of the router of a connection model,
 /// forwards each call to it, and counts the session updates it forwards.
 ///
-/// This is the shape that ``ConnectionModel/connect(over:logger:bufferLimits:client:)``
+/// This is the shape that ``ConnectionModel/connect(over:logger:requestTimeLimit:bufferLimits:client:)``
 /// documents for a host that puts its own `Client` in front of the router.
 @MainActor
 private final class ForwardingClient: Client {

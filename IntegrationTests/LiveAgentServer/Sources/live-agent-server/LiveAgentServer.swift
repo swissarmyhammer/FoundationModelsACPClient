@@ -90,7 +90,14 @@ enum LiveAgentServer {
         let agent = await ServerStart.make {
             try await makeAgent(LaunchArguments(commandLine: CommandLine.arguments))
         }
-        let connection = await AgentSideConnection(stream: StdioTransport()) { connection in
+        // The requests of the agent, such as a permission request, wait for
+        // the client, and a person may answer one. No source names a bound for
+        // that wait, so the connection states no limit; the close of the
+        // connection by the client ends a request that waits.
+        let connection = await AgentSideConnection(
+            stream: StdioTransport(),
+            requestTimeLimit: .noLimit
+        ) { connection in
             agent.bind(connection: connection)
         }
         _ = await connection.closed

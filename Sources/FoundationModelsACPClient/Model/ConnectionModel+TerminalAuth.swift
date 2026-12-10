@@ -21,7 +21,7 @@ import FoundationModelsACP
 // transport. Thus the host runs the process through `TerminalAuthRunner`, and
 // the host makes the new connection. The model owns the auth state: it
 // records `reconnectRequired` after a successful run, keeps the method across
-// `connect(over:logger:bufferLimits:client:)`, and gives `authenticated` in
+// `connect(over:logger:requestTimeLimit:bufferLimits:client:)`, and gives `authenticated` in
 // the next `initialize`. The model does not retry the operation that needed
 // the login; the host retries it after that `initialize`.
 
@@ -41,7 +41,7 @@ extension ConnectionModel {
     /// - Exit status zero: ``authState`` becomes
     ///   ``AuthState/reconnectRequired(_:)``. The open connection is not
     ///   authenticated. The host must call
-    ///   ``connect(over:logger:bufferLimits:client:)`` with a new transport
+    ///   ``connect(over:logger:requestTimeLimit:bufferLimits:client:)`` with a new transport
     ///   and then ``initialize(_:)``. When the answer of that `initialize`
     ///   still lists the method, ``authState`` becomes
     ///   ``AuthState/authenticated(_:)``. The host then retries the operation

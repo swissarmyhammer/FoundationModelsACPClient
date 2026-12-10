@@ -95,7 +95,7 @@ time, when it opens:
 ```swift
 let model = ConnectionModel()
 model.addExtension(StatusExtension())
-let connection = await model.connect(over: transport)
+let connection = await model.connect(over: transport, requestTimeLimit: .noLimit)
 _ = try await model.initialize(request)
 let status = model.extensionState(StatusExtension.self)?.lastStatus
 ```

@@ -46,7 +46,9 @@ struct InProcessAgentTests {
     ///   call disconnects the model.
     static func connect(script: [SessionUpdate] = []) async throws -> Connection {
         let agentConnections = ThreadSafeBuffer<AgentSideConnection>()
-        let model = await InProcessAgent.makeConnection { agentConnection in
+        let model = await InProcessAgent.makeConnection(
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { agentConnection in
             agentConnections.append(agentConnection)
             return ScriptedStubAgent(connection: agentConnection, session: testSession, script: script)
         }

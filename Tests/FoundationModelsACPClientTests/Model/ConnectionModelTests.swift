@@ -170,7 +170,7 @@ struct ConnectionModelTests {
     /// - Parameter agentEnd: The agent end of the pair.
     /// - Returns: The agent-side connection.
     private func makeAgentConnection(over agentEnd: InMemoryTransport) async -> AgentSideConnection {
-        await AgentSideConnection(stream: agentEnd) { connection in
+        await AgentSideConnection(stream: agentEnd, requestTimeLimit: inProcessRequestTimeLimit) { connection in
             ScriptedStubAgent(connection: connection, session: testSession, script: [])
         }
     }
@@ -186,7 +186,10 @@ struct ConnectionModelTests {
         let recorder = StateRecorder()
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await model.connect(over: clientEnd) { [model, recorder] router in
+        _ = await model.connect(
+            over: clientEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { [model, recorder] router in
             recorder.record(model.state)
             return router
         }
@@ -199,7 +202,7 @@ struct ConnectionModelTests {
         let model = ConnectionModel()
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
 
         #expect(model.state == .connected)
@@ -208,7 +211,7 @@ struct ConnectionModelTests {
     @Test func theEndOfInputOfTheAgentDisconnects() async throws {
         let model = ConnectionModel()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
 
         agentEnd.close()
@@ -220,7 +223,7 @@ struct ConnectionModelTests {
     @Test func aCloseByTheHostDisconnects() async throws {
         let model = ConnectionModel()
         let (clientEnd, _) = InMemoryTransport.pair()
-        let connection = await model.connect(over: clientEnd)
+        let connection = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
 
         await connection.close()
@@ -232,7 +235,7 @@ struct ConnectionModelTests {
     @Test func aFailedByteStreamFailsWithItsError() async throws {
         let model = ConnectionModel()
         let transport = FailingTransport()
-        _ = await model.connect(over: transport)
+        _ = await model.connect(over: transport, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
 
         transport.fail(with: ByteStreamFailure())
@@ -255,7 +258,7 @@ struct ConnectionModelTests {
         let model = ConnectionModel()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let agentConnection = await makeAgentConnection(over: agentEnd)
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
 
         let response = try await agentConnection.requestPermission(SessionModelFixtures.permissionRequest())
@@ -267,7 +270,10 @@ struct ConnectionModelTests {
         let model = ConnectionModel()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let agentConnection = await makeAgentConnection(over: agentEnd)
-        _ = await model.connect(over: clientEnd) { router in AllowingClient(inner: router) }
+        _ = await model.connect(
+            over: clientEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { router in AllowingClient(inner: router) }
         defer { await model.disconnect() }
 
         let response = try await agentConnection.requestPermission(SessionModelFixtures.permissionRequest())
@@ -349,7 +355,7 @@ struct ConnectionModelTests {
     @Test func aDisconnectClosesEachOpenSessionAndCancelsItsPendingPermission() async throws {
         let model = ConnectionModel()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
         let session = SessionModelFixtures.immediateModel()
         model.register(session)
@@ -370,7 +376,7 @@ struct ConnectionModelTests {
     @Test func aDisconnectFlushesTheBufferedChunksOfEachOpenSession() async throws {
         let model = ConnectionModel(coalescingCadence: SessionModelFixtures.bufferedCadence, clock: ManualClock())
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
         let first = model.makeSessionModel(sessionId: testSession, requestSender: FakeSessionRequestSender())
         let second = model.makeSessionModel(sessionId: otherTestSession, requestSender: FakeSessionRequestSender())
@@ -391,7 +397,7 @@ struct ConnectionModelTests {
     @Test func aDisconnectCancelsEachSessionScopedElicitation() async throws {
         let model = ConnectionModel()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
         let session = SessionModelFixtures.immediateModel()
         model.register(session)
@@ -414,7 +420,7 @@ struct ConnectionModelTests {
     @Test func aFailureClosesEachOpenSession() async throws {
         let model = ConnectionModel()
         let transport = FailingTransport()
-        _ = await model.connect(over: transport)
+        _ = await model.connect(over: transport, requestTimeLimit: inProcessRequestTimeLimit)
         defer { await model.disconnect() }
         let session = SessionModelFixtures.immediateModel()
         model.register(session)
@@ -465,7 +471,7 @@ struct ConnectionModelTests {
     @Test func disconnectClosesTheTransport() async throws {
         let model = ConnectionModel()
         let transport = EndRecordingTransport()
-        _ = await model.connect(over: transport)
+        _ = await model.connect(over: transport, requestTimeLimit: inProcessRequestTimeLimit)
 
         await model.disconnect()
 
@@ -481,7 +487,7 @@ struct ConnectionModelTests {
         let model = ConnectionModel()
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let agentConnection = await makeAgentConnection(over: agentEnd)
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
 
         await model.disconnect()
 
@@ -522,7 +528,7 @@ struct ConnectionModelTests {
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
         let agentConnection = await makeAgentConnection(over: agentEnd)
 
-        _ = await connected.model.connect(over: clientEnd)
+        _ = await connected.model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         let response = try await connected.model.initialize(makeInitializeRequest())
 
         #expect(connected.model.state == .connected)

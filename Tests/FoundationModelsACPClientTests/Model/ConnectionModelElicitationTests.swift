@@ -52,7 +52,10 @@ private struct LoginHarness {
         let loginGate = UpdateGate()
         self.agentEnd = agentEnd
         self.loginGate = loginGate
-        agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             ScriptedStubAgent(
                 connection: connection,
                 session: testSession,
@@ -63,7 +66,7 @@ private struct LoginHarness {
             )
         }
         model = ConnectionModel()
-        let connection = await model.connect(over: clientEnd)
+        let connection = await model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
         requestEvents = connection.subscribeToOutgoingRequests()
     }
 
@@ -273,7 +276,7 @@ struct ConnectionModelElicitationTests {
         defer { newAgentEnd.close() }
         let probe = SeamProbe()
         harness.model.afterRequestScopedElicitationWait = { [model = harness.model] in
-            _ = await model.connect(over: newClientEnd)
+            _ = await model.connect(over: newClientEnd, requestTimeLimit: inProcessRequestTimeLimit)
             probe.ran = true
         }
 
@@ -414,7 +417,7 @@ struct ConnectionModelElicitationTests {
         harness.model.bringToFront(requests[1].id)
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await harness.model.connect(over: clientEnd)
+        _ = await harness.model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
 
         #expect(harness.model.frontRequestID == nil)
         #expect(harness.model.frontRequest == nil)
@@ -583,7 +586,7 @@ struct ConnectionModelElicitationTests {
         let (login, _) = try await acceptRequestScopedURLElicitation(on: harness)
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await harness.model.connect(over: clientEnd)
+        _ = await harness.model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
 
         #expect(harness.model.awaitingURLCompletions.isEmpty)
         harness.loginGate.open()
@@ -713,7 +716,7 @@ struct ConnectionModelElicitationTests {
         let call = try await harness.startElicitation(naming: requestId)
         let (clientEnd, _) = InMemoryTransport.pair()
 
-        _ = await harness.model.connect(over: clientEnd)
+        _ = await harness.model.connect(over: clientEnd, requestTimeLimit: inProcessRequestTimeLimit)
 
         #expect(harness.model.pendingElicitations.isEmpty)
         #expect(try await call.value == ElicitationResponseWire.cancelResponse)

@@ -97,13 +97,21 @@ struct ConnectedModel {
         let builtAgents = ThreadSafeBuffer<ScriptedStubAgent>()
         self.builtAgents = builtAgents
         self.agentEnd = agentEnd
-        agentConnection = await AgentSideConnection(stream: agentEnd) { connection in
+        agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: inProcessRequestTimeLimit
+        ) { connection in
             let stub = makeAgent(connection)
             builtAgents.append(stub)
             return stub
         }
         self.model = model
-        _ = await model.connect(over: clientEnd, bufferLimits: bufferLimits, client: wrap)
+        _ = await model.connect(
+            over: clientEnd,
+            requestTimeLimit: inProcessRequestTimeLimit,
+            bufferLimits: bufferLimits,
+            client: wrap
+        )
     }
 
     /// Connects a new model to a new stub agent with no update script.

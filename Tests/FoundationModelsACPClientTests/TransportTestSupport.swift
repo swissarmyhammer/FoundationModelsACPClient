@@ -78,3 +78,10 @@ func makeInitializeRequest() -> InitializeRequest {
         capabilities: ACPClient.advertisedCapabilities
     )
 }
+
+/// The request time limit of each connection that the unit tests make.
+///
+/// These tests run an in-process agent whose replies the test drives, so a
+/// missing reply fails through the test's own gate (a wait with a failure
+/// event, or the close of the connection), not through a clock.
+let inProcessRequestTimeLimit: RequestTimeLimit = .noLimit

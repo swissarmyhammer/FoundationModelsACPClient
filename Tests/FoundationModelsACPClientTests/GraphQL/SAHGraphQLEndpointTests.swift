@@ -85,7 +85,7 @@ private struct KanbanTunnel {
             throw error
         }
         let made = ThreadSafeBuffer<EndpointTunnelAgent>()
-        let model = await InProcessAgent.makeConnection { connection in
+        let model = await InProcessAgent.makeConnection(requestTimeLimit: inProcessRequestTimeLimit) { connection in
             let agent = EndpointTunnelAgent(connection: connection, endpoint: graph, owner: kanbanOwner, viewer: viewer)
             made.append(agent)
             return agent
@@ -133,7 +133,7 @@ private func connectStub(
     _ makeAgent: @escaping @Sendable (AgentSideConnection) -> GraphQLTunnelStubAgent
 ) async throws -> (model: ConnectionModel, agent: GraphQLTunnelStubAgent) {
     let made = ThreadSafeBuffer<GraphQLTunnelStubAgent>()
-    let model = await InProcessAgent.makeConnection { connection in
+    let model = await InProcessAgent.makeConnection(requestTimeLimit: inProcessRequestTimeLimit) { connection in
         let agent = makeAgent(connection)
         made.append(agent)
         return agent

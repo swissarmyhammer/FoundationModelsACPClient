@@ -25,8 +25,10 @@ import FoundationModelsACP
 ///         projects: syncedFolder.appending(
 ///             path: AgentHome.projectsFolderName, directoryHint: .isDirectory)),
 ///     mode: .open)
-/// // 2. Bind the agent to the agent side of the connection.
-/// let model = await InProcessAgent.makeConnection { connection in
+/// // 2. Bind the agent to the agent side of the connection. The host states
+/// //    the request time limit; `.noLimit` waits until the peer replies or the
+/// //    connection closes.
+/// let model = await InProcessAgent.makeConnection(requestTimeLimit: .noLimit) { connection in
 ///     composed.agent(boundTo: connection)
 /// }
 /// // 3. Initialize the connection.
@@ -65,22 +67,30 @@ public enum InProcessAgent {
     /// `InitializeRequest` that has ``ACPClient/supportedProtocolVersion`` and
     /// ``ACPClient/advertisedCapabilities``.
     ///
-    /// - Parameter makeAgent: Makes the agent from the agent side of the
-    ///   connection. The agent sends its session updates through that
-    ///   connection.
+    /// - Parameters:
+    ///   - requestTimeLimit: How long each request that gives no time limit
+    ///     of its own waits for its response, on the two sides of the
+    ///     connection. The host states it; this library states no value.
+    ///   - makeAgent: Makes the agent from the agent side of the connection.
+    ///     The agent sends its session updates through that connection.
     /// - Returns: The connection model of the client side.
     public static func makeConnection(
+        requestTimeLimit: RequestTimeLimit,
         serving makeAgent: @Sendable (AgentSideConnection) -> any Agent
     ) async -> ConnectionModel {
         let (clientEnd, agentEnd) = InMemoryTransport.pair()
-        let agentConnection = await AgentSideConnection(stream: agentEnd, makeAgent)
+        let agentConnection = await AgentSideConnection(
+            stream: agentEnd,
+            requestTimeLimit: requestTimeLimit,
+            makeAgent
+        )
         Task {
             _ = await agentConnection.closed
             agentEnd.close()
             clientEnd.close()
         }
         let model = ConnectionModel()
-        _ = await model.connect(over: clientEnd)
+        _ = await model.connect(over: clientEnd, requestTimeLimit: requestTimeLimit)
         return model
     }
 }
