@@ -28,9 +28,13 @@ import Testing
 // `SAHGraphQLClient.endpoint(sessionId:)`, and select the group with its root
 // field, for example `{ kanban { board { name } } }`.
 //
+// The group `sessions` needs no session: the agent holds its endpoint. The
+// test of the follow of the session lists changes a stored session through
+// that group on a server process that opened no session.
+//
 // The tests use the public API of the library only. No wait reads a clock or
-// polls: each wait reads a stream, and the close of the connection ends each
-// stream.
+// polls: each wait reads a stream or observable state, and the close of the
+// connection ends each stream.
 
 /// The prefix of the name of the temporary directory of each test.
 private let temporaryDirectoryPrefix = "acp-client-graphql-integration"
@@ -56,6 +60,19 @@ private let probeSubscription = """
 
 /// The mutation that makes the board of the session, with the name `Work`.
 private let initBoardDocument = #"mutation { kanban { initBoard(input: {name: "Work"}) { id } } }"#
+
+/// The prompt of the turn of a stored session.
+private let storedPrompt = "Keep this session"
+
+/// The mutation of the group `sessions` that changes one stored session.
+///
+/// - Parameters:
+///   - field: The field of the group, `trash` or `restore`.
+///   - sessionId: The session to change.
+/// - Returns: The document.
+private func sessionMutation(_ field: String, of sessionId: SessionId) -> String {
+    #"mutation { sessions { \#(field)(input: {id: "\#(sessionId.rawValue)"}) { __typename } } }"#
+}
 
 /// One event of the probe feed.
 ///
@@ -117,6 +134,29 @@ private struct TunnelAgent {
             process.shutdown()
             throw error
         }
+    }
+
+    /// Opens one session on a server process of its own, runs one turn in
+    /// it, and stops that process. `session/list` gives only a session that
+    /// had a prompt. The session stays in the state under `root`, so a later
+    /// server over `root` lists it and has no open session.
+    ///
+    /// - Parameter root: The temporary directory of the test.
+    /// - Returns: The id of the stored session.
+    /// - Throws: The error of the build, of the start, or of a request.
+    static func storeSession(in root: URL) async throws -> SessionId {
+        let (process, workspace) = try await startProcess(in: root)
+        defer { process.shutdown() }
+        let model = try await connectedModel(over: process.transport, clientName: clientName)
+        defer { await model.disconnectAtEnd() }
+        let session = try await model.newSession(NewSessionRequest(cwd: AbsolutePath(rawValue: workspace.path)))
+        _ = try await session.prompt([.text(TextContent(text: storedPrompt))])
+        // The stub model answers a prompt with the prompt itself.
+        try await waitUntil(
+            { isIdle(session) && agentText(in: session).contains(storedPrompt) },
+            orFailWhen: { model.state != .connected },
+            expecting: "the end of the turn of the stored session")
+        return session.sessionId
     }
 
     /// Makes the workspace in a temporary directory, and builds and starts
@@ -272,17 +312,26 @@ private func endingError(of result: Result<JSONValue?, any Error>) -> (any Error
     return error
 }
 
+/// The `extensions.code` of each GraphQL error of a result.
+///
+/// - Parameter result: The result.
+/// - Returns: The codes, in order; an error with no code gives no entry.
+private func errorCodes(of result: JSONValue) -> [String] {
+    guard case .object(let response) = result, case .array(let items)? = response["errors"] else {
+        return []
+    }
+    return codes(of: items)
+}
+
 /// The `extensions.code` of each GraphQL error of a JSON response text.
 ///
 /// - Parameter text: The JSON text of the response.
 /// - Returns: The codes, in order; an error with no code gives no entry.
 private func graphQLErrorCodes(inResponse text: String) -> [String] {
-    guard case .object(let response)? = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)),
-        case .array(let items)? = response["errors"]
-    else {
+    guard let result = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) else {
         return []
     }
-    return codes(of: items)
+    return errorCodes(of: result)
 }
 
 /// The `extensions.code` of each GraphQL error of an `errors` array.
@@ -322,7 +371,7 @@ private func string(at keys: [String], inResponse text: String) -> String? {
 }
 
 @MainActor
-@Suite("SAHGraphQLClient against the GraphQL tunnel of a real agent")
+@Suite("SAHGraphQLClient against the GraphQL tunnel of a real agent", .graphQLTunnelServerBuilt)
 struct GraphQLTunnelTests {
     @Test func executeReachesTheProbeEndpointThroughTheTunnel() async throws {
         let agent = try await TunnelAgent.start()
@@ -405,6 +454,45 @@ struct GraphQLTunnelTests {
 
         let ending = await nextResult(of: &held)
         #expect(endingError(of: ending) as? SAHGraphQLError == .connectionClosed)
+    }
+
+    // MARK: - The follow of the session lists
+
+    // The model loads its lists on a server that opened no session, and then
+    // a mutation of the group `sessions` changes a stored session behind the
+    // model. The lists show each change only when the model follows the feed
+    // `sessionsChanged`. The load of the follow itself can give the first
+    // change, but that load ended when the lists show it, so only the
+    // subscription can give the second one. A follow that does not start has
+    // no event that ends the wait, so the time limit ends the test.
+    @Test(.timeLimit(.minutes(2)))
+    func theSessionListsFollowChangesWithNoSessionOpen() async throws {
+        let root = try IntegrationTemporaryDirectory.make(prefix: temporaryDirectoryPrefix)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let stored = try await TunnelAgent.storeSession(in: root)
+        let (process, _) = try await TunnelAgent.startProcess(in: root)
+        defer { process.shutdown() }
+        let model = try await connectedModel(over: process.transport, clientName: clientName)
+        defer { await model.disconnectAtEnd() }
+        let client = SAHGraphQLClient(connection: model)
+        let closed: @MainActor () -> Bool = { model.state != .connected }
+
+        try await model.refreshSessions()
+        try await model.refreshTrashedSessions()
+        #expect(model.openSessions.isEmpty)
+        #expect(model.sessions.map(\.sessionId) == [stored])
+
+        let trashed = try await client.execute(sessionId: nil, document: sessionMutation("trash", of: stored))
+        #expect(errorCodes(of: trashed) == [], "\(trashed)")
+        try await waitUntil(
+            { model.sessions.isEmpty && model.trashedSessions.map(\.id) == [stored] }, orFailWhen: closed,
+            expecting: "the session in the Trash list")
+
+        let restored = try await client.execute(sessionId: nil, document: sessionMutation("restore", of: stored))
+        #expect(errorCodes(of: restored) == [], "\(restored)")
+        try await waitUntil(
+            { model.trashedSessions.isEmpty && model.sessions.map(\.sessionId) == [stored] }, orFailWhen: closed,
+            expecting: "the session in the session list")
     }
 
     // MARK: - The start-up of the server

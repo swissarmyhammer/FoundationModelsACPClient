@@ -54,8 +54,8 @@ public final class ConnectionModel {
     /// item. With an agent that has the session Trash and the `sessions`
     /// group in its GraphQL endpoint, the model loads the list again after a
     /// change that it did not make, for example a trash or a rename by
-    /// another client. The agent serves the data of that group only while it
-    /// has a live session.
+    /// another client. The group needs no session, so the model follows from
+    /// the first load of a list.
     ///
     /// The list holds one item for each session id. When a page gives a
     /// session id that the list already holds, the new item replaces the
@@ -106,11 +106,6 @@ public final class ConnectionModel {
     /// none runs. ``followSessionChanges()`` starts it, and each new
     /// connection cancels it.
     var sessionChangesFollow: Task<Void, Never>?
-
-    /// The number of sessions that the agent opened for this model. The
-    /// follow of the session changes reads it before and after it asks for
-    /// the cursor, so a session that opens in that time is not missed.
-    @ObservationIgnored var openedSessionCount = 0
 
     /// The queue that runs the loads of the held lists one after the other. A
     /// load that started while another load ran would count the pages of a

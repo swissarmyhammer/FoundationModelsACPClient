@@ -41,4 +41,9 @@ extension Trait where Self == AgentBuiltTrait {
     static var acpAgentStubBuilt: Self {
         AgentBuiltTrait(productNames: [LiveAgentServerBuild.acpAgentStub])
     }
+
+    /// The suite builds `graphql-tunnel-server` before its tests run.
+    static var graphQLTunnelServerBuilt: Self {
+        AgentBuiltTrait(productNames: [LiveAgentServerBuild.graphQLTunnelServer])
+    }
 }

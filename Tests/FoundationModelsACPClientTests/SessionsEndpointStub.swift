@@ -8,9 +8,9 @@ import Synchronization
 ///
 /// - `_sah/graphql/endpoints` lists `sah` with the group, with or without a
 ///   live session, as a real agent does: its schema is composed at its start.
-/// - `_sah/graphql/execute` answers the cursor query with ``cursor`` when the
-///   agent has a live session, and else with the error `STORE_NOT_BOUND`: a
-///   real agent binds the data of the group to its live sessions.
+/// - `_sah/graphql/execute` answers the cursor query with ``cursor``, with or
+///   without a live session, as a real agent does: it holds the endpoint of
+///   the group itself.
 /// - `_sah/graphql/subscribe` records the subscription and sends nothing. The
 ///   test sends each change with ``sendChange(of:)``, ends the subscription
 ///   with ``endSubscription()``, and refuses it with
@@ -25,17 +25,9 @@ final class SessionsEndpointStub: Sendable {
     /// The version of the schema that the group reports.
     private static let version = "6"
 
-    /// The connection of the agent, and whether the agent has a live session.
-    private struct State {
-        /// The connection back to the client, or `nil` before ``attach(_:)``.
-        var connection: AgentSideConnection?
-
-        /// Tells whether the agent has a live session.
-        var hasLiveSession: Bool
-    }
-
-    /// The state, behind a lock.
-    private let state: Mutex<State>
+    /// The connection back to the client, or `nil` before ``attach(_:)``,
+    /// behind a lock.
+    private let connection = Mutex<AgentSideConnection?>(nil)
 
     /// Tells whether the endpoint list has the group.
     private let listsGroup: Bool
@@ -52,28 +44,20 @@ final class SessionsEndpointStub: Sendable {
     /// Makes the group.
     ///
     /// - Parameters:
-    ///   - hasLiveSession: Tells whether the agent has a live session from the
-    ///     start, for example a session of another client.
     ///   - listsGroup: Tells whether the endpoint list has the group.
     ///   - cursorGate: The gate that must open before the answer of the cursor
     ///     query goes out, or `nil` to answer at once. The agent makes the
     ///     answer when the request arrives.
-    init(hasLiveSession: Bool = true, listsGroup: Bool = true, cursorGate: UpdateGate? = nil) {
+    init(listsGroup: Bool = true, cursorGate: UpdateGate? = nil) {
         self.listsGroup = listsGroup
         self.cursorGate = cursorGate
-        state = Mutex(State(hasLiveSession: hasLiveSession))
     }
 
     /// Gives the endpoint the connection that sends its notifications.
     ///
     /// - Parameter connection: The connection of the agent.
     func attach(_ connection: AgentSideConnection) {
-        state.withLock { $0.connection = connection }
-    }
-
-    /// Records that the agent has a live session now.
-    func sessionDidOpen() {
-        state.withLock { $0.hasLiveSession = true }
+        self.connection.withLock { $0 = connection }
     }
 
     /// Registers the methods of the tunnel.
@@ -84,10 +68,9 @@ final class SessionsEndpointStub: Sendable {
             SAH.GraphQL.EndpointsResponse(endpoints: self.endpointList())
         }
         handlers.registerMethod(SAH.GraphQL.Method.execute, params: SAH.GraphQL.ExecuteRequest.self) { request in
-            let result = self.cursorResult()
             self.executeRequests.append(request)
             await self.cursorGate?.wait()
-            return result
+            return Self.cursorResult()
         }
         handlers.registerMethod(SAH.GraphQL.Method.subscribe, params: SAH.GraphQL.SubscribeRequest.self) { request in
             self.subscribeRequests.append(request)
@@ -152,16 +135,12 @@ final class SessionsEndpointStub: Sendable {
         ]
     }
 
-    /// The answer of the cursor query now.
+    /// The answer of the cursor query.
     ///
-    /// - Returns: ``cursor``, or the error `STORE_NOT_BOUND` when the agent
-    ///   has no live session.
-    private func cursorResult() -> SAH.GraphQL.ExecutionResult {
-        guard state.withLock(\.hasLiveSession) else {
-            return SAH.GraphQL.ExecutionResult(errors: [Self.error(code: "STORE_NOT_BOUND")])
-        }
+    /// - Returns: The result with ``cursor``.
+    private static func cursorResult() -> SAH.GraphQL.ExecutionResult {
         let group = JSONValue.object(["cursor": .string(Self.cursor)])
-        return SAH.GraphQL.ExecutionResult(data: .object([Self.groupName: group]))
+        return SAH.GraphQL.ExecutionResult(data: .object([groupName: group]))
     }
 
     /// Makes one GraphQL error with a code.
@@ -177,7 +156,7 @@ final class SessionsEndpointStub: Sendable {
     /// - Returns: The connection and the subscription id.
     /// - Throws: `ConnectionError.closed` when no client subscribed.
     private func openSubscription() throws -> (AgentSideConnection, SAH.GraphQL.SubscriptionId) {
-        guard let connection = state.withLock(\.connection),
+        guard let connection = connection.withLock({ $0 }),
             let request = subscribeRequests.elements.last
         else {
             throw ConnectionError.closed

@@ -99,8 +99,6 @@ private enum SessionChangeFixtures {
     /// two trashed sessions and a `sessions` group, and initializes it.
     ///
     /// - Parameters:
-    ///   - hasLiveSession: Tells whether the agent has a live session from
-    ///     the start, so that it serves the data of the group.
     ///   - listsGroup: Tells whether the endpoint list of the agent has the
     ///     group.
     ///   - advertisesTrash: Tells whether the agent advertises the Trash.
@@ -110,13 +108,11 @@ private enum SessionChangeFixtures {
     /// - Throws: Whatever the setup or `initialize` threw.
     @MainActor
     static func connect(
-        hasLiveSession: Bool = true,
         listsGroup: Bool = true,
         advertisesTrash: Bool = true,
         cursorGate: UpdateGate? = nil
     ) async throws -> Connected {
-        let endpoint = SessionsEndpointStub(
-            hasLiveSession: hasLiveSession, listsGroup: listsGroup, cursorGate: cursorGate)
+        let endpoint = SessionsEndpointStub(listsGroup: listsGroup, cursorGate: cursorGate)
         let store = try TrashStore(
             live: [info(liveId), info(otherLiveId)],
             trashed: [info(trashedId), info(otherTrashedId)],
@@ -151,6 +147,7 @@ private enum SessionChangeFixtures {
 struct ConnectionModelSessionChangesTests {
     // MARK: - Subscription
 
+    // No session is open: the first load of a list starts the follow.
     @Test func theModelSubscribesToTheChangesAfterTheCursorOfTheEndpoint() async throws {
         let connected = try await SessionChangeFixtures.connect()
         defer { await connected.model.disconnectAtEnd() }
@@ -180,7 +177,7 @@ struct ConnectionModelSessionChangesTests {
         let connected = try await SessionChangeFixtures.connect()
         defer { await connected.model.disconnectAtEnd() }
 
-        _ = try await connected.model.newSession(NewSessionRequest(cwd: SessionChangeFixtures.workingDirectory))
+        connected.model.followSessionChanges()
 
         #expect(connected.model.sessionChangesFollow == nil)
     }
@@ -194,16 +191,6 @@ struct ConnectionModelSessionChangesTests {
         #expect(connected.model.sessionChangesFollow == nil)
     }
 
-    @Test func anAgentWithNoLiveSessionGetsNoSubscription() async throws {
-        let connected = try await SessionChangeFixtures.connect(hasLiveSession: false)
-        defer { await connected.model.disconnectAtEnd() }
-
-        try await connected.model.refreshSessions()
-        try await connected.waitForTheEndOfTheFollow()
-
-        #expect(connected.endpoint.subscribeRequests.elements.isEmpty)
-    }
-
     @Test func anAgentWithNoSessionsGroupGetsNoSubscription() async throws {
         let connected = try await SessionChangeFixtures.connect(listsGroup: false)
         defer { await connected.model.disconnectAtEnd() }
@@ -215,38 +202,18 @@ struct ConnectionModelSessionChangesTests {
         #expect(connected.endpoint.subscribeRequests.elements.isEmpty)
     }
 
-    @Test func theModelFollowsTheChangesWhenASessionOpens() async throws {
-        let connected = try await SessionChangeFixtures.connect(hasLiveSession: false)
-        defer { await connected.model.disconnectAtEnd() }
-        try await connected.model.refreshSessions()
-        try await connected.waitForTheEndOfTheFollow()
-
-        _ = try await connected.model.newSession(NewSessionRequest(cwd: SessionChangeFixtures.workingDirectory))
-
-        try await connected.waitForSubscriptions()
-    }
-
-    @Test func aSessionThatOpensDuringTheCursorQueryIsNotMissed() async throws {
+    // The gate holds the answer of the cursor query, so the trash comes after
+    // the first load of the list and before the subscription. Only the load of
+    // the follow can show it.
+    @Test func theListsCatchUpWhenTheFollowStarts() async throws {
         let gate = UpdateGate()
-        let connected = try await SessionChangeFixtures.connect(hasLiveSession: false, cursorGate: gate)
+        let connected = try await SessionChangeFixtures.connect(cursorGate: gate)
         defer { await connected.model.disconnectAtEnd() }
         try await connected.model.refreshSessions()
         try await connected.waitForLists { !connected.endpoint.executeRequests.elements.isEmpty }
-
-        _ = try await connected.model.newSession(NewSessionRequest(cwd: SessionChangeFixtures.workingDirectory))
-        gate.open()
-
-        try await connected.waitForSubscriptions()
-    }
-
-    @Test func theListsCatchUpWhenTheFollowStarts() async throws {
-        let connected = try await SessionChangeFixtures.connect(hasLiveSession: false)
-        defer { await connected.model.disconnectAtEnd() }
-        try await connected.model.refreshSessions()
-        try await connected.waitForTheEndOfTheFollow()
         try connected.store.trashBehindTheClient(SessionChangeFixtures.liveId)
 
-        _ = try await connected.model.newSession(NewSessionRequest(cwd: SessionChangeFixtures.workingDirectory))
+        gate.open()
         try await connected.waitForSubscriptions()
 
         #expect(connected.model.sessions.map(\.sessionId) == [SessionChangeFixtures.otherLiveId])
@@ -364,14 +331,13 @@ struct ConnectionModelSessionChangesTests {
         try await connected.waitForSubscriptions(2)
     }
 
-    @Test(arguments: ["STORE_NOT_BOUND", "RESYNC_REQUIRED"])
-    func aRefusedSubscriptionEndsTheFollowAndLoadsNoList(code: String) async throws {
+    @Test func aRefusedSubscriptionEndsTheFollowAndLoadsNoList() async throws {
         let connected = try await SessionChangeFixtures.connect()
         defer { await connected.model.disconnectAtEnd() }
         try await connected.loadAndFollow()
         let requestCount = connected.store.listRequests.count
 
-        try await connected.endpoint.refuseSubscription(code: code)
+        try await connected.endpoint.refuseSubscription(code: "RESYNC_REQUIRED")
         try await connected.waitForTheEndOfTheFollow()
 
         #expect(connected.store.listRequests.count == requestCount)

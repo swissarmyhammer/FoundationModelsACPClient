@@ -77,7 +77,6 @@ struct TrashStubAgent: Agent {
     func newSession(_ params: NewSessionRequest) async throws -> NewSessionResponse {
         store.record(ClientRequestSpan.Method.newSession)
         store.addLive(SessionInfo(cwd: params.cwd, sessionId: newSessionId))
-        store.options.sessionsEndpoint?.sessionDidOpen()
         return NewSessionResponse(sessionId: newSessionId)
     }
 
