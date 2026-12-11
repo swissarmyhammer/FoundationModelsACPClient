@@ -206,6 +206,9 @@ public struct AgentProcess: Sendable {
     ///   - currentDirectory: The working directory of the agent, or `nil`
     ///     for the working directory of this process.
     ///   - registry: The registry for the spawned pid.
+    ///   - afterCancel: Runs the teardown after the end of the output stream.
+    ///     A test holds the teardown to show that the cancel of the reader
+    ///     does none of it.
     /// - Throws: The errors of
     ///   ``init(command:arguments:environment:currentDirectory:)``.
     init(
@@ -213,7 +216,8 @@ public struct AgentProcess: Sendable {
         arguments: [String] = [],
         environment: [String: String]? = nil,
         currentDirectory: String? = nil,
-        registry: ProcessRegistry
+        registry: ProcessRegistry,
+        afterCancel: @escaping AfterCancelScheduler = runAfterCancel
     ) throws {
         guard command.hasPrefix("/") else {
             throw AgentProcessError.commandNotAbsolute(command)
@@ -235,8 +239,12 @@ public struct AgentProcess: Sendable {
 
         let (stream, continuation) = AsyncThrowingStream<Data, any Error>.makeStream()
         // Tear down when the consumer stops the stream (connection close or
-        // cancellation), so a stalled agent never outlives its driver.
-        continuation.onTermination = { _ in state.terminateCurrent() }
+        // cancellation), so a stalled agent never outlives its driver. The
+        // teardown resumes the callers that wait for the exit, so the handler
+        // does not run it itself: see ``AfterCancelScheduler``.
+        continuation.onTermination = { _ in
+            afterCancel { state.terminateCurrent() }
+        }
         Self.startReader(
             descriptor: spawned.stdoutReadDescriptor, state: state, continuation: continuation
         )
