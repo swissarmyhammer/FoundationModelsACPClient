@@ -9,21 +9,23 @@ import Testing
 // The agent is `RoutedACPAgent` in the `graphql-tunnel-server` process, over
 // its stdio. It uses the stub model path, so it loads no model. The agent
 // lists one endpoint, `sah`: its composed schema, with one group for each
-// root field. Each call runs on it, and names no endpoint. A host tool gives
-// each session the group `probe` (the small `ProbeEndpoint` of the
-// `LiveAgentServer` package):
+// root field. Each call runs on it, and names no endpoint. A session tool
+// factory gives each session the group `probe` (the small `ProbeEndpoint` of
+// the `LiveAgentServer` package):
 //
-// - `execute` gives `{"data":{"echo":<the variables>}}`.
-// - `subscribe` gives `{"data":{"event":1}}` and the next numbers, as many as
-//   the `events` variable tells, and then ends, unless `holds` is `true`.
-// - `subscribe` with `watchesCancellations` gives `{"data":{"watching":true}}`
-//   and then `{"data":{"cancelled":true}}` each time the server cancels
-//   another stream of the endpoint.
+// - The query `{ probe { echo(word:) } }` gives the word back.
+// - The feed `probeEvent` gives `{"data":{"probeEvent":1}}` and the next
+//   numbers, as many as the `events` argument tells, and then ends, unless
+//   `holds` is `true`.
+// - The feed with `watchesCancellations` gives the event number 0, and then
+//   the event number -1 each time the server cancels another stream of the
+//   endpoint.
 //
-// Another host tool gives the group `kanban` (`KanbanGraph`) over the board
-// of the workspace. The kanban tests reach the endpoint `sah` as a
-// `GraphQLEndpoint` with `SAHGraphQLClient.endpoint(sessionId:)`, and select
-// the group with its root field, for example `{ kanban { board { name } } }`.
+// The session tool factory of the agent for FoundationModelsKanban gives the
+// group `kanban` (`KanbanGraph`) over the board of the workspace. The kanban
+// tests reach the endpoint `sah` as a `GraphQLEndpoint` with
+// `SAHGraphQLClient.endpoint(sessionId:)`, and select the group with its root
+// field, for example `{ kanban { board { name } } }`.
 //
 // The tests use the public API of the library only. No wait reads a clock or
 // polls: each wait reads a stream, and the close of the connection ends each
@@ -38,23 +40,35 @@ private let clientName = "acp-client-graphql-integration-test"
 /// The name of the probe group of the endpoint `sah`.
 private let probeGroup = "probe"
 
-/// The document of each probe query. The probe endpoint does not read it,
-/// but the tunnel of the agent checks it against the schema of the endpoint
-/// before the endpoint gets the call, so it names a field of the schema.
-private let probeQuery = "{ echo }"
+/// The document of each probe query. The agent checks it against the schema
+/// of `sah`, and gives the probe endpoint the part of the group `probe`.
+private let probeQuery = "query($word: String) { probe { echo(word: $word) } }"
 
-/// The document of each probe subscription. It names a field of the schema,
-/// for the same check as ``probeQuery``.
-private let probeSubscription = "subscription { event }"
+/// The document of each probe subscription: the feed `probeEvent` of the
+/// group `probe`. The agent gives the probe endpoint only the arguments whose
+/// variables the document reads.
+private let probeSubscription = """
+    subscription($events: Int, $holds: Boolean, $watchesCancellations: Boolean) {
+      probeEvent(events: $events, holds: $holds, watchesCancellations: $watchesCancellations)
+    }
+    """
 
 /// The mutation that makes the board of the session, with the name `Work`.
 private let initBoardDocument = #"mutation { kanban { initBoard(input: {name: "Work"}) { id } } }"#
 
+/// One event of the probe feed.
+///
+/// - Parameter number: The number that the event holds.
+/// - Returns: The response of the event.
+private func probeEvent(_ number: Int) -> JSONValue {
+    .object(["data": .object(["probeEvent": .number(Double(number))])])
+}
+
 /// The first event of a watching stream.
-private let watchingEvent: JSONValue = .object(["data": .object(["watching": .bool(true)])])
+private let watchingEvent = probeEvent(0)
 
 /// The event of a watching stream when the server cancels another stream.
-private let cancelledEvent: JSONValue = .object(["data": .object(["cancelled": .bool(true)])])
+private let cancelledEvent = probeEvent(-1)
 
 /// The `graphql-tunnel-server` process, and a connection model with one open
 /// session on it.
@@ -316,7 +330,7 @@ struct GraphQLTunnelTests {
         let result = try await agent.client.execute(
             sessionId: agent.sessionId, document: probeQuery, variables: ["word": .string("hello")])
 
-        #expect(result == .object(["data": .object(["echo": .object(["word": .string("hello")])])]))
+        #expect(result == .object(["data": .object(["probe": .object(["echo": .string("hello")])])]))
     }
 
     @Test func endpointsListsTheOneEndpointSahWithTheProbeGroupAndItsScope() async throws {
@@ -338,9 +352,7 @@ struct GraphQLTunnelTests {
 
         let (elements, error) = await collect(agent.subscribeToProbe(["events": .number(Double(eventCount))]))
 
-        let expected: [JSONValue] = (0..<eventCount).map { index in
-            .object(["data": .object(["event": .number(Double(index + 1))])])
-        }
+        let expected = (1...eventCount).map(probeEvent)
         #expect(elements == expected)
         #expect(error == nil)
     }
@@ -449,9 +461,12 @@ struct GraphQLTunnelTests {
         let cursor = try #require(string(at: ["data", "kanban", "board", "cursor"], inResponse: read), "\(read)")
 
         // `add` is the standard field of the group `kanban` for `addTask`.
+        // The document states `priority`, because the gate of `sah` refuses an
+        // `add` without it with `GATE_CANNOT_CHECK`: the type of the field is
+        // a custom scalar (FoundationModelsACPAgent card ^yw97563).
         let added = try await sah.execute(
-            query: #"mutation { kanban { add(input: {title: "Write the tests"}) { id } } }"#, variables: [:],
-            operationName: nil, viewer: nil)
+            query: #"mutation { kanban { add(input: {title: "Write the tests", priority: "normal"}) { id } } }"#,
+            variables: [:], operationName: nil, viewer: nil)
         let addedId = try #require(string(at: ["data", "kanban", "add", "id"], inResponse: added), "\(added)")
         // The subscription starts from the cursor before the mutation, so its
         // first event is the change of the mutation, with no race. The feed of

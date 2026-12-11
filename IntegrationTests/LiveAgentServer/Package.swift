@@ -40,9 +40,13 @@ private let routerPackageName = "FoundationModelsRouter"
 /// The family leaf: the GraphQL endpoint protocol of the test endpoint.
 private let extrasPackageName = "FoundationModelsExtras"
 
-/// The kanban endpoint: the GraphQL server serves `KanbanTool`, so the test
-/// reaches a real `KanbanGraph` through the tunnel.
+/// The kanban endpoint: the GraphQL server serves `KanbanOperationTool`, so
+/// the test reaches a real `KanbanGraph` through the tunnel.
 private let kanbanPackageName = "FoundationModelsKanban"
+
+/// The product of the agent package that mounts the kanban tool in each
+/// session, and ends the kanban host of the process.
+private let agentKanbanProductName = "\(agentPackageName)Kanban"
 
 /// The family packages that the servers link. Each one ships a library
 /// product with the name of its package.
@@ -117,7 +121,10 @@ let package = Package(
             name: graphQLServerProductName,
             dependencies: [.target(name: supportTargetName)]
                 + familyProducts([wirePackageName, agentPackageName, extrasPackageName, kanbanPackageName])
-                + [.product(name: graphQLPackageName, package: graphQLPackageName)],
+                + [
+                    .product(name: agentKanbanProductName, package: agentPackageName),
+                    .product(name: graphQLPackageName, package: graphQLPackageName),
+                ],
             path: "Sources/\(graphQLServerProductName)"
         ),
     ]

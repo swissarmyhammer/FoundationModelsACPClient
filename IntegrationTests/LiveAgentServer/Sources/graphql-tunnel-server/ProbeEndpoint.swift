@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import FoundationModelsACPAgent
 import FoundationModelsExtras
 import GraphQL
 import Synchronization
@@ -48,25 +49,52 @@ private final class CancellationWatchers: Sendable {
 /// The small GraphQL endpoint of the integration test of the GraphQL tunnel.
 ///
 /// It runs no GraphQL engine, because the test checks the tunnel and the
-/// client, and not a schema:
+/// client, and not a schema. The agent checks each document of the client
+/// against its composed schema, and gives this endpoint the document of the
+/// group `probe` only. A feed of the composed schema gives its root field the
+/// name of the composed field, so each event has the key ``feedName``:
 ///
-/// - `execute` gives `{"data":{"echo":<the variables>}}`.
-/// - `subscribe` gives the events `{"data":{"event":1}}`, `{"data":{"event":2}}`
-///   and so on, as many as the `events` variable tells. The stream then
-///   ends, unless the `holds` variable is `true`.
-/// - `subscribe` with the `watchesCancellations` variable `true` gives
-///   `{"data":{"watching":true}}` at once, and then
-///   `{"data":{"cancelled":true}}` each time the server cancels another
-///   stream of this endpoint, for example at `_sah/graphql/unsubscribe`.
+/// - `execute` gives `{"data":{"echo":<the variable `word`>}}`.
+/// - `subscribe` gives the events with the numbers 1, 2 and so on, as many as
+///   the `events` variable tells. The stream then ends, unless the `holds`
+///   variable is `true`.
+/// - `subscribe` with the `watchesCancellations` variable `true` gives the
+///   event with the number 0 at once, and then the event with the number -1
+///   each time the server cancels another stream of this endpoint, for
+///   example at `_sah/graphql/unsubscribe`.
 struct ProbeEndpoint: GraphQLEndpoint {
+    /// The name of the endpoint, and of its group in the composed schema.
+    static let groupName = "probe"
+
+    /// The root field of `Query` that gives the word back.
+    static let echoFieldName = "echo"
+
+    /// The root field of `Subscription` of this endpoint.
+    static let eventFieldName = "event"
+
+    /// The root field of `Subscription` of the composed schema: the group name
+    /// and the name of ``eventFieldName``.
+    static let feedName = "probeEvent"
+
     /// The JSON text of the first event of a watching stream.
-    static let watchingEventText = #"{"data":{"watching":true}}"#
+    static let watchingEventText = eventText(number: 0)
 
     /// The JSON text of the event of a cancelled stream.
-    static let cancelledEventText = #"{"data":{"cancelled":true}}"#
+    static let cancelledEventText = eventText(number: -1)
+
+    /// The variable that the query reads.
+    private static let wordVariableName = "word"
+
+    /// Gives the JSON text of one event.
+    ///
+    /// - Parameter number: The number that the event holds.
+    /// - Returns: The response of the event.
+    static func eventText(number: Int) -> String {
+        #"{"data":{"\#(feedName)":\#(number)}}"#
+    }
 
     /// The name that the test calls.
-    let name = "probe"
+    let name = ProbeEndpoint.groupName
 
     /// The version of the schema.
     let version = "1"
@@ -75,7 +103,12 @@ struct ProbeEndpoint: GraphQLEndpoint {
     let scope = GraphQLEndpointScope.sessionFolder
 
     /// The SDL of the schema.
-    let schema = "type Query { echo: String } type Subscription { event: Int }"
+    let schema = """
+        type Query { \(ProbeEndpoint.echoFieldName)(\(ProbeEndpoint.wordVariableName): String): String }
+        type Subscription {
+          \(ProbeEndpoint.eventFieldName)(events: Int, holds: Boolean, watchesCancellations: Boolean): Int
+        }
+        """
 
     /// No name hints: the endpoint runs no GraphQL engine, so it has no
     /// wrong name to correct.
@@ -87,8 +120,9 @@ struct ProbeEndpoint: GraphQLEndpoint {
     func execute(
         query _: String, variables: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
     ) async throws -> String {
-        let echo = try String(decoding: JSONEncoder().encode(variables), as: UTF8.self)
-        return #"{"data":{"echo":"# + echo + "}}"
+        let word = variables[Self.wordVariableName] ?? .null
+        let echo = try String(decoding: JSONEncoder().encode(word), as: UTF8.self)
+        return #"{"data":{"\#(Self.echoFieldName)":\#(echo)}}"#
     }
 
     func subscribe(
@@ -106,7 +140,7 @@ struct ProbeEndpoint: GraphQLEndpoint {
             }
         }
         for index in 0..<max(options.events ?? 0, 0) {
-            continuation.yield(#"{"data":{"event":\#(index + 1)}}"#)
+            continuation.yield(Self.eventText(number: index + 1))
         }
         if options.holds != true {
             continuation.finish()
@@ -115,22 +149,64 @@ struct ProbeEndpoint: GraphQLEndpoint {
     }
 }
 
-/// A host tool that gives the probe endpoint, as a top-level tool of each
-/// session.
-struct ProbeTool: GraphQLEndpointTool {
+/// The tool that gives the probe endpoint and its group of the composed
+/// schema to each session.
+struct ProbeTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalogGroupProviding {
     /// The wire arguments; the tool reads nothing from them.
     @Generable
     struct Arguments {}
 
-    let name = "graphql_probe"
+    let name = ProbeEndpoint.groupName
 
     let description = "a host tool that gives the GraphQL probe endpoint of the integration test"
 
-    /// The probe endpoint.
-    let graphQLEndpoints: [any GraphQLEndpoint] = [ProbeEndpoint()]
+    /// The probe tool has no operation.
+    let operationDescriptors: [OperationDescriptor] = []
+
+    /// The probe endpoint. Each session shares it, so a stream of one session
+    /// sees the cancellation of each other stream.
+    private let endpoint = ProbeEndpoint()
+
+    var graphQLEndpoints: [any GraphQLEndpoint] { [endpoint] }
+
+    var graphQLGroups: [GraphQLCatalogGroup] {
+        [group(over: endpoint)]
+    }
+
+    /// The factory that mounts this tool in each session. Its schema-only
+    /// group puts the probe fields into the schema of `sah`, which the agent
+    /// composes before a session exists.
+    var sessionToolFactory: SessionToolFactory {
+        let schemaOnly = SchemaOnlyGraphQLEndpoint(
+            name: endpoint.name, version: endpoint.version, scope: endpoint.scope,
+            schema: endpoint.schema, fieldMarks: endpoint.fieldMarks, nameHints: endpoint.nameHints)
+        return SessionToolFactory(schemaOnlyGroup: group(over: schemaOnly)) { _ in
+            [SessionOperationMount(noun: name, tool: self)]
+        }
+    }
+
+    /// Makes the group of the probe endpoint. The live group and the
+    /// schema-only group come from here.
+    ///
+    /// - Parameter groupEndpoint: The endpoint of the group.
+    /// - Returns: The group.
+    private func group(over groupEndpoint: any GraphQLEndpoint) -> GraphQLCatalogGroup {
+        GraphQLCatalogGroup(
+            name: groupEndpoint.name, scope: groupEndpoint.scope, hasChanges: false, sdl: groupEndpoint.schema,
+            standardFields: GraphQLCatalogGroup.Fields(),
+            extraFields: GraphQLCatalogGroup.Fields(
+                query: [ProbeEndpoint.echoFieldName: ProbeEndpoint.echoFieldName]),
+            feeds: [ProbeEndpoint.feedName: ProbeEndpoint.eventFieldName],
+            fieldMarks: groupEndpoint.fieldMarks, endpoint: { _ in groupEndpoint })
+    }
 
     /// The model never calls the probe tool.
     func call(arguments _: Arguments) async throws -> String {
+        ""
+    }
+
+    /// The tool has no operation, so no caller runs one.
+    func perform(_: GeneratedContent) async throws -> String {
         ""
     }
 }

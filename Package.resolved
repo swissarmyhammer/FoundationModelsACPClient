@@ -16,7 +16,7 @@
       "location" : "git@github.com:swissarmyhammer/FolderWatch.git",
       "state" : {
         "branch" : "main",
-        "revision" : "0a41fca1cf1fe3766da83d92f6bca88db7461ec1"
+        "revision" : "ac77960d5d744cef12c39ff63d8398d9850f0489"
       }
     },
     {
@@ -52,7 +52,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsExtras.git",
       "state" : {
         "branch" : "main",
-        "revision" : "076bc6ae1217830d949593232675f2408560ee67"
+        "revision" : "2c23d2006987e871c00cb588a2efa89b07745b4a"
       }
     },
     {
@@ -79,7 +79,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsMetadataRegistry.git",
       "state" : {
         "branch" : "main",
-        "revision" : "ea43b79654a34cd6a7184ff86f31f2fbf6cb7f9f"
+        "revision" : "571be00cac913edcc43865a7361a484247e59ab0"
       }
     },
     {
@@ -115,7 +115,7 @@
       "location" : "git@github.com:swissarmyhammer/llama-cpp-swift.git",
       "state" : {
         "branch" : "main",
-        "revision" : "6705fda92923771820e607729a2811f4504f0949"
+        "revision" : "4e404dee94d8fcdaf7839674d8a4d45f59314e8f"
       }
     },
     {

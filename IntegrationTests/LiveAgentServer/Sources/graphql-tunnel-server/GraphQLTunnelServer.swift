@@ -1,14 +1,10 @@
 import Foundation
 import FoundationModelsACP
+import FoundationModelsACPAgent
+import FoundationModelsACPAgentKanban
 import FoundationModelsExtras
 import FoundationModelsKanban
 import LiveAgentServerSupport
-
-// `registerHostTools(_:)` of `RoutedACPAgent` is internal. Its doc comment
-// names the tests and an in-process host as its users. This server is a
-// test fixture, and `swift build` compiles the debug configuration with
-// testability on, so the import reaches the call.
-@testable import FoundationModelsACPAgent
 
 /// The agent of the GraphQL integration test of FoundationModelsACPClient,
 /// served over stdio.
@@ -16,8 +12,9 @@ import LiveAgentServerSupport
 /// The agent is the real `RoutedACPAgent` of FoundationModelsACPAgent, so
 /// the test reaches the real GraphQL tunnel (`GraphQLTunnel`) of the agent.
 /// The agent uses the stub model path of `ComposedAgent`, so it loads no
-/// model. Host tools give each session the small ``ProbeEndpoint``, and the
-/// `kanban` endpoint (`KanbanGraph`) over the board of the working
+/// model. Two session tool factories give the composed schema of the tunnel
+/// and each session their groups: the group of the small ``ProbeEndpoint``,
+/// and the group `kanban` (`KanbanGraph`) over the board of the working
 /// directory.
 ///
 /// Usage: `graphql-tunnel-server <state-directory> <working-directory>`. The
@@ -53,21 +50,15 @@ enum GraphQLTunnelServer {
         profile: \(profileName)
         """
 
-    /// The one kanban host of the process. FoundationModelsKanban has no
-    /// shared host, so the process that serves the boards makes it. It takes
-    /// the one folder watcher of the process, which the agent also takes: a
-    /// second watcher is a second FSEvents stream.
-    private static let kanbanHost = KanbanHost(watchingWith: HostFolderWatcher.shared)
-
     /// Makes the agent, serves it on stdin and stdout, and returns when the
     /// connection closed and the agent closed its sessions.
     ///
     /// A start error (`LaunchArguments.Failure` for a wrong argument list, or
-    /// the error of the file write, of the configuration load, of the agent
-    /// make or of the board open) does not get out of this function:
+    /// the error of the file write, of the configuration load or of the agent
+    /// make) does not get out of this function:
     /// `ServerStart` writes the reason to stderr and exits with status 1.
     static func main() async {
-        let (composed, board) = await ServerStart.make {
+        let composed = await ServerStart.make {
             try await makeAgent(LaunchArguments(commandLine: CommandLine.arguments))
         }
         let connection = await composed.serve(over: StdioTransport())
@@ -78,34 +69,28 @@ enum GraphQLTunnelServer {
             _ = try await connection.closed
         } catch {}
         await composed.waitForConnectionTeardown()
-        await composed.closeOpenSessions()
-        await board.close()
+        await HostProcessEnd.run(shuttingDown: [composed])
     }
 
-    /// Makes the agent and the board of the working directory: writes the
-    /// user layer under the state directory, composes the agent on the stub
-    /// model path, opens the board, and registers the host tools.
+    /// Makes the agent: writes the user layer under the state directory, and
+    /// composes the agent on the stub model path with the session tool
+    /// factories of the probe group and of the kanban group.
     ///
     /// - Parameter arguments: The directories of the launch.
-    /// - Returns: The composed agent, and the board that its `kanban`
-    ///   endpoint serves.
+    /// - Returns: The composed agent.
     /// - Throws: The error of the file write, of the configuration load, of
-    ///   the agent make or of the board open.
-    private static func makeAgent(
-        _ arguments: LaunchArguments
-    ) async throws -> (composed: ComposedAgent, board: KanbanGraph) {
+    ///   the schema build of the kanban group or of the agent make.
+    private static func makeAgent(_ arguments: LaunchArguments) async throws -> ComposedAgent {
         let home = try IntegrationAgentHome.make(
             under: arguments.stateDirectory, userConfigYAML: userConfigYAML,
             profiles: [profileName: profileYAML])
-        let composed = try await ComposedAgent.compose(
+        return try await ComposedAgent.compose(
             name: try DotfolderName(agentName),
             workingDirectory: arguments.workingDirectory,
             home: home,
             mode: .open,
             environment: [:],
-            modelSource: .stub)
-        let board = try await kanbanHost.session(workingDirectory: arguments.workingDirectory, actor: agentName)
-        await composed.agent.registerHostTools([ProbeTool(), try KanbanOperationTool(graph: board)])
-        return (composed, board)
+            modelSource: .stub,
+            sessionToolFactories: [ProbeTool().sessionToolFactory, try KanbanOperationTool.sessionToolFactory])
     }
 }
