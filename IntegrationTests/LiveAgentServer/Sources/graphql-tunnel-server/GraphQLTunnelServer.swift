@@ -51,12 +51,14 @@ enum GraphQLTunnelServer {
         """
 
     /// Makes the agent, serves it on stdin and stdout, and returns when the
-    /// connection closed and the agent closed its sessions.
+    /// connection closed and the process ended its parts
+    /// (`HostProcessEnd`): the agent, the kanban host and the folder watcher.
     ///
     /// A start error (`LaunchArguments.Failure` for a wrong argument list, or
-    /// the error of the file write, of the configuration load or of the agent
-    /// make) does not get out of this function:
-    /// `ServerStart` writes the reason to stderr and exits with status 1.
+    /// the error of the file write, of the configuration load, of the schema
+    /// build of the kanban group or of the agent make) does not get out of
+    /// this function: `ServerStart` writes the reason to stderr and exits with
+    /// status 1.
     static func main() async {
         let composed = await ServerStart.make {
             try await makeAgent(LaunchArguments(commandLine: CommandLine.arguments))

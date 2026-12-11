@@ -13,7 +13,8 @@ import Testing
 // factory gives each session the group `probe` (the small `ProbeEndpoint` of
 // the `LiveAgentServer` package):
 //
-// - The query `{ probe { echo(word:) } }` gives the word back.
+// - The query `{ probe { echo(word:) } }` gives the JSON text of the
+//   variables that the endpoint got.
 // - The feed `probeEvent` gives `{"data":{"probeEvent":1}}` and the next
 //   numbers, as many as the `events` argument tells, and then ends, unless
 //   `holds` is `true`.
@@ -83,8 +84,8 @@ private struct TunnelAgent {
     /// The connection model of the client side.
     let model: ConnectionModel
 
-    /// The session that each probe call names: the probe endpoint reads the
-    /// folder of a session.
+    /// The session that each probe call names: the group `probe` has the
+    /// scope of a session folder, so a call needs a session.
     let sessionId: SessionId
 
     /// The client under test, over ``model``.
@@ -330,7 +331,13 @@ struct GraphQLTunnelTests {
         let result = try await agent.client.execute(
             sessionId: agent.sessionId, document: probeQuery, variables: ["word": .string("hello")])
 
-        #expect(result == .object(["data": .object(["probe": .object(["echo": .string("hello")])])]))
+        // The echo is the JSON text of the whole variables map that the probe
+        // endpoint got. The composed endpoint `sah` of FoundationModelsMultitool
+        // gives a group only the variables that its part of the document reads
+        // (`PackageDocument`), and `probeQuery` reads each variable of this
+        // call. Thus the map is exactly the map of the client.
+        let echo = JSONValue.string(#"{"word":"hello"}"#)
+        #expect(result == .object(["data": .object(["probe": .object(["echo": echo])])]))
     }
 
     @Test func endpointsListsTheOneEndpointSahWithTheProbeGroupAndItsScope() async throws {

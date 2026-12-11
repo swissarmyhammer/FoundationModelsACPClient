@@ -54,7 +54,8 @@ private final class CancellationWatchers: Sendable {
 /// group `probe` only. A feed of the composed schema gives its root field the
 /// name of the composed field, so each event has the key ``feedName``:
 ///
-/// - `execute` gives `{"data":{"echo":<the variable `word`>}}`.
+/// - `execute` gives `{"data":{"echo":<text>}}`, where the text is the JSON
+///   text of the whole variables map that the endpoint got, with sorted keys.
 /// - `subscribe` gives the events with the numbers 1, 2 and so on, as many as
 ///   the `events` variable tells. The stream then ends, unless the `holds`
 ///   variable is `true`.
@@ -66,7 +67,7 @@ struct ProbeEndpoint: GraphQLEndpoint {
     /// The name of the endpoint, and of its group in the composed schema.
     static let groupName = "probe"
 
-    /// The root field of `Query` that gives the word back.
+    /// The root field of `Query` that gives the variables back, as JSON text.
     static let echoFieldName = "echo"
 
     /// The root field of `Subscription` of this endpoint.
@@ -82,9 +83,6 @@ struct ProbeEndpoint: GraphQLEndpoint {
     /// The JSON text of the event of a cancelled stream.
     static let cancelledEventText = eventText(number: -1)
 
-    /// The variable that the query reads.
-    private static let wordVariableName = "word"
-
     /// Gives the JSON text of one event.
     ///
     /// - Parameter number: The number that the event holds.
@@ -93,7 +91,7 @@ struct ProbeEndpoint: GraphQLEndpoint {
         #"{"data":{"\#(feedName)":\#(number)}}"#
     }
 
-    /// The name that the test calls.
+    /// The name of the endpoint: the name of its group.
     let name = ProbeEndpoint.groupName
 
     /// The version of the schema.
@@ -104,7 +102,7 @@ struct ProbeEndpoint: GraphQLEndpoint {
 
     /// The SDL of the schema.
     let schema = """
-        type Query { \(ProbeEndpoint.echoFieldName)(\(ProbeEndpoint.wordVariableName): String): String }
+        type Query { \(ProbeEndpoint.echoFieldName)(word: String): String }
         type Subscription {
           \(ProbeEndpoint.eventFieldName)(events: Int, holds: Boolean, watchesCancellations: Boolean): Int
         }
@@ -120,8 +118,12 @@ struct ProbeEndpoint: GraphQLEndpoint {
     func execute(
         query _: String, variables: [String: Map], operationName _: String?, viewer _: GraphQLViewer?
     ) async throws -> String {
-        let word = variables[Self.wordVariableName] ?? .null
-        let echo = try String(decoding: JSONEncoder().encode(word), as: UTF8.self)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let variablesText = try String(decoding: encoder.encode(variables), as: UTF8.self)
+        // The type of the field is `String`, so the JSON text of the map goes
+        // into the response as one JSON string.
+        let echo = try String(decoding: encoder.encode(variablesText), as: UTF8.self)
         return #"{"data":{"\#(Self.echoFieldName)":\#(echo)}}"#
     }
 
@@ -158,7 +160,7 @@ struct ProbeTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalogGroupP
 
     let name = ProbeEndpoint.groupName
 
-    let description = "a host tool that gives the GraphQL probe endpoint of the integration test"
+    let description = "a session tool that gives the GraphQL probe endpoint of the integration test"
 
     /// The probe tool has no operation.
     let operationDescriptors: [OperationDescriptor] = []

@@ -19,6 +19,13 @@ comments:
     - warnings left, from dependencies: SwiftPM "missing creator for mutated node" (mlx-swift Cmlx bundle) and swift-libgit2 header "extern C" import warnings.
     - next: AC "CI integration job on main passes" is open until the change is committed and pushed; then /review.
   timestamp: 2026-12-11T16:06:06.009989+00:00
+- actor: claude-code
+  id: 01m9jyewmvzdeb7wt691w9pfyd
+  text: |-
+    ### implement — changed
+    - evidence: review work on commit c1c637c. (1) The probe `echo` now returns the JSON text of the whole variables map, and executeReachesTheProbeEndpointThroughTheTunnel requires exactly {"word":"hello"}; the test comment names the contract (`sah` gives a group only the variables its part of the document reads, Multitool `PackageDocument`). Seen failing first (`--filter`, exit 1: echo was "hello"). (2) The doc of `main` now lists the schema build of the kanban group and the process end through HostProcessEnd. Also corrected: the probe `name` doc, the tool `description` text, the echo docs, the test header and the `sessionId` doc. `swift test --force-resolved-versions --package-path IntegrationTests --no-parallel` on the remote Mac: exit 0, 29 tests in 7 suites, 1 known issue (on purpose, WireTraceReportTests). Root tests not rerun: no root file changed. 3 files, not committed.
+    - next: AC "CI integration job on main passes" is still open until push; then /review.
+  timestamp: 2026-12-11T16:19:56.699207+00:00
 position_column: doing
 position_ordinal: '80'
 title: 'LiveAgentServer builds on step 5: move its ACPAgent pin and its own FoundationModelsACPClient pin'
