@@ -31,8 +31,8 @@ private struct StubDoctorComponent: Doctorable {
 /// **Why this file exists.** The Doctor types landed in
 /// `FoundationModelsExtras` before they were published, so this package
 /// resolved a revision that held none of them and every `doctor` task failed
-/// to compile. `.gitignore` names `Package.resolved`, so no diff ever shows
-/// the pin moving back. This file is the guard instead: it names each of the
+/// to compile. `Package.resolved` is tracked, so a diff shows the pin moving
+/// back, but a diff does not fail a build. This file does: it names each of the
 /// six types the `doctor` subcommand stands on — `Doctorable`,
 /// `DoctorRunner`, `DoctorReport`, `HealthCheck`, `HealthStatus` and
 /// `PlainTextDoctorRenderer` — in an explicit type annotation, so the file
