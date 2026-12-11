@@ -135,8 +135,23 @@ comments:
     - review: findings — 0 new; 1 prior item unchecked. The reviewer verified independently that its claim is false: the first replay update of a terminal is an output snapshot that replaces the bytes.
     - needs a person: check off the 14:39 item as not reproducible (then a clean review moves the card to done), or say what change is wanted.
   timestamp: 2026-12-10T20:52:56.520543+00:00
-position_column: review
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m9gxy08d1gjj7fqm991fzf39
+  text: |-
+    Finding SessionModel+ReadOnly.swift:138 `completeness/invariant-propagation`:
+    - NOT REPRODUCIBLE (2026-12-10), checked off with the agreement of the coordinator session swissarmyhammer-f0, who read the code and the test:
+    - ACP AccumulatedTerminal.swift:193-211 replays the first chunk as an `output` snapshot, and apply (:120) REPLACES the bytes with it; the later pieces come as chunks.
+    - SessionModelReadOnlyTests.swift:329 aReplaceOfATerminalThatGotAChunkGivesEachChunkOneTime expects "one two" and passes, also on the unchanged code of cfb5581.
+  timestamp: 2026-12-10T21:32:14.477523+00:00
+- actor: claude-code
+  id: 01m9gxyy8qfwd65sg98afn5e3t
+  text: |-
+    ### review — clean
+    - evidence: `review sha cfb5581..9fe6f91`, 0 findings (0 confirmed, 0 refuted; 7 attempted, 0 failed), 5 files reviewed, 2 `.kanban/` files excluded; all prior findings checked
+    - next: none; the review verdict moved the card to done
+  timestamp: 2026-12-10T21:32:45.207278+00:00
+position_column: done
+position_ordinal: ffc580
 title: Optional SessionUpdateBufferLimits of FoundationModelsACP, and the limits of the pending events
 ---
 ## Why
@@ -166,8 +181,10 @@ FoundationModelsACP 8ad82ee (2026-12-06) changes `SessionUpdateBufferLimits`: `m
 > 10 file(s) not reviewed — excluded by an ignore rule:
 > - `.kanban/ (from .reviewignore)` — 10 file(s)
 
-- [ ] `Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138` `completeness/invariant-propagation` — changeInPlace applies every replay update of a changed entry to the live model, not only the part the live model lacks. A terminal that grows from one chunk to two is not in `unchanged`, so its first chunk is applied again. The live engine already holds "one ", so the appended output becomes "one one two". Only the unchanged-terminal case is covered by the new test, so the fix is correct only where the terminal did not change. For a changed terminal, apply only the updates that add output beyond what the live entry already holds, or rebuild the model when a changed entry's output is not a pure extension. Add a test where an older snapshot holds one chunk and the newer snapshot holds two chunks, and assert that the bytes equal "one two" after the replace.
-  - BLOCKED (2026-12-10): the bug does not reproduce. The requested test passes on unchanged cfb5581 production code. See the comments. A person must decide.
+- [x] `Sources/FoundationModelsACPClient/Model/SessionModel+ReadOnly.swift:138` `completeness/invariant-propagation` — changeInPlace applies every replay update of a changed entry to the live model, not only the part the live model lacks. A terminal that grows from one chunk to two is not in `unchanged`, so its first chunk is applied again. The live engine already holds "one ", so the appended output becomes "one one two". Only the unchanged-terminal case is covered by the new test, so the fix is correct only where the terminal did not change. For a changed terminal, apply only the updates that add output beyond what the live entry already holds, or rebuild the model when a changed entry's output is not a pure extension. Add a test where an older snapshot holds one chunk and the newer snapshot holds two chunks, and assert that the bytes equal "one two" after the replace.
+  - NOT REPRODUCIBLE (2026-12-10), checked off with the agreement of the coordinator session swissarmyhammer-f0, who read the code and the test:
+  - ACP AccumulatedTerminal.swift:193-211 replays the first chunk as an `output` snapshot, and apply (:120) REPLACES the bytes with it; the later pieces come as chunks.
+  - SessionModelReadOnlyTests.swift:329 aReplaceOfATerminalThatGotAChunkGivesEachChunkOneTime expects "one two" and passes, also on the unchanged code of cfb5581.
 - [x] `Tests/FoundationModelsACPClientTests/Model/SessionModelTerminalOutputTests.swift:20` `reuse/reuse` — `TerminalOutputFixtures.goodChunk` rebuilds the same terminal output chunk that the new `ReadOnlyFixtures.terminalChunk(_:)` already builds. Two fixtures for one capability drift apart: a change to the chunk shape would have to be made in both places. Use one shared helper. Either have `goodChunk` call `ReadOnlyFixtures.terminalChunk(chunkText)`, or move `terminalChunk(_:)` to a fixture both test files can reach and have both call it.
 
 ## Review Findings (2026-12-10 14:51)

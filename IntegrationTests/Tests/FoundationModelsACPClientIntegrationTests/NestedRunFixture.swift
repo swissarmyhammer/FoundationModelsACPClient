@@ -27,6 +27,20 @@ let rootFinalText = "root done"
 /// The environment variable that gives the stub script to `acp-agent`.
 let stubScriptVariable = "ACP_AGENT_STUB_SCRIPT"
 
+/// The environment variable that gives `acp-agent-stub` no judge of the
+/// rules, when it is not empty.
+private let stubNoJudgeVariable = "ACP_AGENT_STUB_NO_JUDGE"
+
+/// The judge of the rules of the stub agent.
+enum StubRuleJudge {
+    /// The judge of the stub agent that matches no rule, so each call runs.
+    case matchesNoRule
+
+    /// No judge model: the stub model gets the question of the rule gate and
+    /// cannot answer it, so the gate refuses each call that a rule selects.
+    case cannotJudge
+}
+
 /// The files and the processes of one nested run.
 struct NestedRun {
     /// The temporary directory of the test.
@@ -43,9 +57,16 @@ struct NestedRun {
 
     /// Makes the directories, the agent definitions and the stub script.
     ///
+    /// - Parameters:
+    ///   - ruleJudge: The judge of the rules of the agent.
+    ///   - makeScript: Builds the script from the gate paths, or `nil` for the
+    ///     script of a root, a child and a grandchild.
     /// - Returns: The run.
     /// - Throws: The error of a file write.
-    static func make(script makeScript: ((_ gate: (String) -> String) -> String)? = nil) throws -> NestedRun {
+    static func make(
+        ruleJudge: StubRuleJudge = .matchesNoRule,
+        script makeScript: ((_ gate: (String) -> String) -> String)? = nil
+    ) throws -> NestedRun {
         let root = try IntegrationTemporaryDirectory.make(prefix: nestedTemporaryDirectoryPrefix)
         let workspace = try IntegrationTemporaryDirectory.makeWorkspace(in: root)
         let home = root.appendingPathComponent("home", isDirectory: true)
@@ -56,8 +77,10 @@ struct NestedRun {
             let folder = workspace.appendingPathComponent(".agents/agents/\(name)", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             // Only the researcher starts other agents, so it holds the Agent tool. An explicit
-            // tools line limits the agent to its list, and a scripted elicit step plays one runCode call.
-            let toolsLine = name == "researcher" ? "tools: Agent, runCode\n" : ""
+            // tools line limits the agent to its list. A scripted elicit or permission step plays one
+            // runCode call that asks with `tools.ask`, so the list holds `ask` too: without it the
+            // question cannot be asked.
+            let toolsLine = name == "researcher" ? "tools: Agent, runCode, ask\n" : ""
             try "---\nname: \(name)\ndescription: The \(name) test agent.\n\(toolsLine)---\n\nDo the task.\n"
                 .write(to: folder.appendingPathComponent("AGENT.md"), atomically: true, encoding: .utf8)
         }
@@ -75,6 +98,8 @@ struct NestedRun {
         try script.write(to: scriptFile, atomically: true, encoding: .utf8)
         var environment = ProcessInfo.processInfo.environment
         environment[stubScriptVariable] = scriptFile.path
+        // The value of the test process must not choose the judge.
+        environment[stubNoJudgeVariable] = ruleJudge == .cannotJudge ? "1" : nil
         // The stub executable plays the script and loads no model. It reads
         // its configuration from the XDG config home.
         environment["XDG_CONFIG_HOME"] = home.path

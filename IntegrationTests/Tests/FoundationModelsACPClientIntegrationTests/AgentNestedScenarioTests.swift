@@ -94,6 +94,18 @@ private let permissionStep = "{\"permission\": \"\(permissionTitle)\"}"
 /// The text that the child plays after its permission request.
 private let textAfterPermission = "after permission"
 
+/// The text with which the stub agent ends a pass whose question failed.
+private let questionFailedText = "The question failed."
+
+/// The code of a call that the rule gate of the agent refused.
+private let ruleDeniedCode = "RULE_DENIED"
+
+/// The name of the tool call with which a scripted child asks.
+private let askingToolName = "runCode"
+
+/// The name of the gate at which a child waits before its question.
+private let askGateName = "ask"
+
 /// The script of a root with one child. The child plays a first step that
 /// asks, and then a text.
 ///
@@ -108,6 +120,20 @@ private func askingScript(childStep: String, textAfter: String, gate: (String) -
         NestedScript.scriptedSession(
             marker: childMarker,
             passes: [[childStep, "{\"text\": \"\(textAfter)\"}"]]),
+    ])
+}
+
+/// The script of a root with one child. The child waits at the gate
+/// ``askGateName``, asks the question, and then plays a text.
+///
+/// - Parameter gate: Gives the path of a gate by name.
+/// - Returns: The script.
+private func gatedAskingScript(_ gate: (String) -> String) -> String {
+    NestedScript.scriptJSON([
+        NestedScript.rootSession(starts: [NestedScript.startAgentStep("researcher", prompt: "\(childMarker) ask")]),
+        NestedScript.scriptedSession(
+            marker: childMarker,
+            passes: [["{\"gate\": \"\(gate(askGateName))\"}", elicitStep, "{\"text\": \"\(textAfterQuestion)\"}"]]),
     ])
 }
 
@@ -371,6 +397,42 @@ struct AgentNestedScenarioTests {
         #expect(!agentText(in: child).contains(textAfterQuestion))
         #expect(child.pendingElicitations.isEmpty)
 
+        started.expectValidTrace()
+    }
+
+    /// With a rule judge that cannot judge, the agent refuses the question of
+    /// a child with `RULE_DENIED`. The client gets no question and no
+    /// permission request. The client is told in the session of the child, not
+    /// with silence: the `runCode` call of the child has the status `failed`
+    /// with the refusal in its output, and the child says that the question
+    /// failed.
+    @Test(.timeLimit(.minutes(2)))
+    @MainActor
+    func aChildQuestionThatTheRuleJudgeCannotJudgeIsRefusedAndTheChildCallShowsWhy() async throws {
+        let run = try NestedRun.make(ruleJudge: .cannotJudge, script: gatedAskingScript)
+        defer { try? FileManager.default.removeItem(at: run.root) }
+        let (started, session) = try await openSession(run)
+        defer { await started.cleanUp() }
+        // The child waits for no answer, so it ends at once after its question,
+        // and the model removes it from the tree. The gate holds the child until
+        // the test holds its model.
+        let child = try await promptAndAwaitChild(of: session)
+        try run.openGate(named: askGateName)
+        try await waitUntil({ child.isClosed }, orFailWhen: { session.isClosed })
+
+        let calls = child.transcript.compactMap { entry -> ToolCallEntry? in
+            if case .toolCall(let call) = entry, call.name == askingToolName { call } else { nil }
+        }
+        let call = try #require(calls.first)
+        #expect(call.status == .failed)
+        #expect(String(describing: call.rawOutput).contains(ruleDeniedCode))
+        #expect(agentText(in: child).contains(questionFailedText))
+        #expect(!agentText(in: child).contains(textAfterQuestion))
+
+        let requests = started.connected.trace.events.filter { event in
+            if case .agentRequest = event { true } else { false }
+        }
+        #expect(requests.isEmpty, "\(requests)")
         started.expectValidTrace()
     }
 

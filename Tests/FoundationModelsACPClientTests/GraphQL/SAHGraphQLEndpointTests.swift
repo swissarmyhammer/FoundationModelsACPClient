@@ -24,6 +24,12 @@ private let sessionId = SessionId(rawValue: "session-1")
 /// The Swift package that owns the kanban group.
 private let kanbanOwner = "FoundationModelsKanban"
 
+/// The person of the tests, on a device of the user, as the real tunnel gives
+/// for a stdio connection. A mutation with no viewer and no tool run has no
+/// known caller, and the gate of `KanbanGraph` refuses it with
+/// `UNKNOWN_CALLER`.
+private let personViewer = GraphQLViewer(clientId: "test-device", trust: .userDevice)
+
 /// The mutation that makes the board.
 private let initBoardMutation = "mutation InitBoard($input: InitBoardInput!) { initBoard(input: $input) { id } }"
 
@@ -69,11 +75,12 @@ private struct KanbanTunnel {
     /// agent that serves its `KanbanGraph`.
     ///
     /// - Parameter viewer: The viewer that the agent gives with each call.
+    ///   `initBoard` runs as ``personViewer``.
     /// - Returns: The tunnel. Call ``close()`` in a `defer` right after the
     ///   call, so the close runs also when the test body throws.
     /// - Throws: The error of the folder, of the endpoint or of `initBoard`.
     ///   Before it throws, the call closes what it made.
-    static func make(viewer: GraphQLViewer? = nil) async throws -> KanbanTunnel {
+    static func make(viewer: GraphQLViewer) async throws -> KanbanTunnel {
         let folder = TestRunFolder.temporary
             .appending(path: "acp-client-endpoint-" + UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -93,8 +100,9 @@ private struct KanbanTunnel {
         do {
             let tunnel = KanbanTunnel(folder: folder, graph: graph, model: model, agent: try #require(made.elements.last))
             let response = try await graph.execute(
-                query: initBoardMutation, variables: ["input": ["name": "Work"]], operationName: nil, viewer: nil)
-            #expect(errorCodes(in: response) == [], "\(response)")
+                query: initBoardMutation, variables: ["input": ["name": "Work"]], operationName: nil,
+                viewer: personViewer)
+            try #require(errorCodes(in: response) == [], "\(response)")
             return tunnel
         } catch {
             await model.disconnectAtEnd()
@@ -171,7 +179,7 @@ private func errorCodes(in text: String) -> [String] {
 @Suite("SAHGraphQLEndpoint over an ACP connection")
 struct SAHGraphQLEndpointTests {
     @Test func theEndpointHasTheNameVersionSchemaAndGroupsOfTheServer() async throws {
-        let tunnel = try await KanbanTunnel.make()
+        let tunnel = try await KanbanTunnel.make(viewer: personViewer)
         defer { await tunnel.close() }
 
         let endpoint = try await tunnel.tunnelEndpoint()
@@ -191,7 +199,7 @@ struct SAHGraphQLEndpointTests {
     /// Each group has its own scope, and the server checks it, so the
     /// endpoint states the scope of the composed endpoint of the host.
     @Test func theEndpointStatesTheServerScope() async throws {
-        let tunnel = try await KanbanTunnel.make()
+        let tunnel = try await KanbanTunnel.make(viewer: personViewer)
         defer { await tunnel.close() }
 
         let endpoint = try await tunnel.tunnelEndpoint()
@@ -202,7 +210,7 @@ struct SAHGraphQLEndpointTests {
     /// The gate of the agent corrects the names of each call through the
     /// tunnel, so the client copy states no hints of its own.
     @Test func theEndpointStatesNoNameHints() async throws {
-        let tunnel = try await KanbanTunnel.make()
+        let tunnel = try await KanbanTunnel.make(viewer: personViewer)
         defer { await tunnel.close() }
 
         let endpoint = try await tunnel.tunnelEndpoint()
@@ -211,7 +219,7 @@ struct SAHGraphQLEndpointTests {
     }
 
     @Test func aQueryGivesTheSameTextThroughTheTunnelAsKanbanGraphGives() async throws {
-        let tunnel = try await KanbanTunnel.make()
+        let tunnel = try await KanbanTunnel.make(viewer: personViewer)
         defer { await tunnel.close() }
         let endpoint = try await tunnel.tunnelEndpoint()
 
@@ -229,7 +237,7 @@ struct SAHGraphQLEndpointTests {
     }
 
     @Test func aMutationThroughTheTunnelGivesOneSubscriptionEvent() async throws {
-        let tunnel = try await KanbanTunnel.make()
+        let tunnel = try await KanbanTunnel.make(viewer: personViewer)
         defer { await tunnel.close() }
         let endpoint = try await tunnel.tunnelEndpoint()
         var direct = try await tunnel.graph.subscribe(
@@ -247,7 +255,9 @@ struct SAHGraphQLEndpointTests {
             query: addTaskMutation, variables: ["input": ["title": "Write the tests"]], operationName: nil,
             viewer: nil)
 
-        #expect(errorCodes(in: added) == [], "\(added)")
+        // A refused mutation gives no change, so the waits below would have
+        // no end.
+        try #require(errorCodes(in: added) == [], "\(added)")
         let tunnelEvent = try await throughTunnel.next()
         let directEvent = try await direct.next()
         #expect(tunnelEvent != nil)

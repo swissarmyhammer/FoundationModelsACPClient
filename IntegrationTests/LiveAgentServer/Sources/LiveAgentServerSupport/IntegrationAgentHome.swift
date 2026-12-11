@@ -38,11 +38,12 @@ public enum IntegrationAgentHome {
     ///   - stateDirectory: The state directory of the launch.
     ///   - userConfigYAML: The text of the user-layer `config.yaml`.
     ///   - profiles: The text of each user-layer profile file, by the name of
-    ///     its profile. The default is no profile file.
+    ///     its profile. The agent has no compiled profile, so each server
+    ///     writes the one that its configuration names.
     /// - Returns: The home.
     /// - Throws: The error of the directory creation or of a file write.
     public static func make(
-        under stateDirectory: URL, userConfigYAML: String, profiles: [String: String] = [:]
+        under stateDirectory: URL, userConfigYAML: String, profiles: [String: String]
     ) throws -> AgentHome {
         let synced = stateDirectory.appending(path: "user", directoryHint: .isDirectory)
         let home = AgentHome.makeCustom(
@@ -66,7 +67,6 @@ public enum IntegrationAgentHome {
     ///     `config.yaml`.
     /// - Throws: The error of the directory creation or of a file write.
     private static func writeProfiles(_ profiles: [String: String], into layerRoot: URL) throws {
-        guard !profiles.isEmpty else { return }
         let folder = layerRoot.appending(path: profilesFolderName, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, yaml) in profiles {
