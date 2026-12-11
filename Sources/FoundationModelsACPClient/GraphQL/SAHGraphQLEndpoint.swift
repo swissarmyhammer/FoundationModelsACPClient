@@ -65,6 +65,10 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     /// The client that sends each call.
     private let client: SAHGraphQLClient
 
+    /// Runs the cancel of the task of a subscription after the end of its
+    /// stream.
+    private let afterCancel: AfterCancelScheduler
+
     /// Makes an endpoint over a client.
     ///
     /// - Parameters:
@@ -72,7 +76,16 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     ///   - sessionId: The session of each call, or `nil` for calls with no
     ///     session.
     ///   - client: The client that sends each call.
-    init(_ endpoint: SAHGraphQLClient.Endpoint, sessionId: SessionId?, client: SAHGraphQLClient) {
+    ///   - afterCancel: Runs the cancel of the task of a subscription after
+    ///     the end of its stream. A test holds the cancel to show that the
+    ///     cancel of the reader does not do it.
+    init(
+        _ endpoint: SAHGraphQLClient.Endpoint,
+        sessionId: SessionId?,
+        client: SAHGraphQLClient,
+        afterCancel: @escaping AfterCancelScheduler = runAfterCancel
+    ) {
+        self.afterCancel = afterCancel
         name = endpoint.name
         version = endpoint.version
         schema = endpoint.schema
@@ -150,8 +163,10 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
                 continuation.finish(throwing: error)
             }
         }
+        let afterCancel = afterCancel
         continuation.onTermination = { _ in
-            forward.cancel()
+            // The cancel of another task: see ``AfterCancelScheduler``.
+            afterCancel { forward.cancel() }
         }
         return stream
     }
