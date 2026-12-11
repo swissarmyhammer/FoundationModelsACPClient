@@ -25,7 +25,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsACP.git",
       "state" : {
         "branch" : "main",
-        "revision" : "df832de4e74d8cc3fcbdb8c24dbe8ca3367f914c"
+        "revision" : "41e6692aaa17537e6292ba981bd6b802db402eb4"
       }
     },
     {
@@ -106,7 +106,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsKanban.git",
       "state" : {
         "branch" : "main",
-        "revision" : "9b15f314e848388894453074731ae0510876abd2"
+        "revision" : "e2d1b42b1f5a08292135815e895ee79c8b9048fd"
       }
     },
     {
