@@ -26,8 +26,17 @@ comments:
     - evidence: review work on commit c1c637c. (1) The probe `echo` now returns the JSON text of the whole variables map, and executeReachesTheProbeEndpointThroughTheTunnel requires exactly {"word":"hello"}; the test comment names the contract (`sah` gives a group only the variables its part of the document reads, Multitool `PackageDocument`). Seen failing first (`--filter`, exit 1: echo was "hello"). (2) The doc of `main` now lists the schema build of the kanban group and the process end through HostProcessEnd. Also corrected: the probe `name` doc, the tool `description` text, the echo docs, the test header and the `sessionId` doc. `swift test --force-resolved-versions --package-path IntegrationTests --no-parallel` on the remote Mac: exit 0, 29 tests in 7 suites, 1 known issue (on purpose, WireTraceReportTests). Root tests not rerun: no root file changed. 3 files, not committed.
     - next: AC "CI integration job on main passes" is still open until push; then /review.
   timestamp: 2026-12-11T16:19:56.699207+00:00
-position_column: doing
-position_ordinal: '80'
+- actor: claude-code
+  id: 01m9k0ch7e27bxe5x58078pjv8
+  text: |-
+    ### finish iteration 1 — clean
+    - implement: changed — c1c637c, then ebcc8c9 for 2 review findings
+    - test: green — remote: 1054 root tests, 29 integration tests
+    - review: clean — read-only review (the sah review op is off by shared note 95); its 2 findings are fixed
+    - CI run 48823765723 on ebcc8c9: unit and integration jobs pass
+  timestamp: 2026-12-11T16:53:36.622113+00:00
+position_column: done
+position_ordinal: ffc880
 title: 'LiveAgentServer builds on step 5: move its ACPAgent pin and its own FoundationModelsACPClient pin'
 ---
 CI run 48784827678 (main 114da50) failed in the integration job. All 14 recorded failures are `swift build --package-path IntegrationTests/LiveAgentServer`. The unit job passed.
@@ -39,4 +48,4 @@ Two causes in `IntegrationTests/LiveAgentServer/Package.resolved`:
 
 ## Acceptance Criteria
 - [x] `swift build --package-path IntegrationTests/LiveAgentServer` passes.
-- [ ] The CI integration job on main passes. #bug
+- [x] The CI integration job on main passes. #bug
