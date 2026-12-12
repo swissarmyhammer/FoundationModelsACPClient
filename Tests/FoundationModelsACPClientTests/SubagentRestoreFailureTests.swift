@@ -104,18 +104,6 @@ struct SubagentRestoreFailureTests {
         #expect(child.restoreFailure == nil)
     }
 
-    @Test func aFailedChildAllowsNeitherCancelNorPrompt() async throws {
-        let (connected, child) = try await resumeWithFailedChild()
-        defer { await connected.model.disconnectAtEnd() }
-
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.cancelSession)) {
-            try await child.cancel()
-        }
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.prompt)) {
-            _ = try await child.prompt([textBlock("hi")])
-        }
-    }
-
     @Test func aFailedChildIsInChildrenDescendantsAndAncestors() async throws {
         let (connected, child) = try await resumeWithFailedChild()
         defer { await connected.model.disconnectAtEnd() }

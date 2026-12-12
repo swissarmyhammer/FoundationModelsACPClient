@@ -93,10 +93,8 @@ for child in root.children {
   it, and a value replaces it. `capabilities` replace as a whole.
 - Updates and requests (permission, elicitation) that name a child go to the
   child model, and stay attributed to it.
-- The client allows on a child only what its `capabilities` advertise. Today
-  that is `cancel()`. `prompt`, set config option, close, resume and delete
-  throw `SubagentSessionError.notPermitted` with no request. A child offers no
-  slash commands.
+- An operation on a child goes to the agent like one on any other session.
+  A child offers no slash commands.
 - Closing a parent closes and removes its children. A child is also removed
   when the `agents` tool call that started it reaches a final status
   (`completed`, `failed` or `cancelled`). The link is `_meta.sah.agentRun`:

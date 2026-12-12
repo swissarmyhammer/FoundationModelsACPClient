@@ -74,16 +74,4 @@ extension ConnectionModel {
             closedSessionIds.remove(child.sessionId)
         }
     }
-
-    /// Throws when a session id names a child, because the client sends no
-    /// request that closes, resumes or deletes a child.
-    ///
-    /// - Parameters:
-    ///   - sessionId: The id of the session.
-    ///   - operation: The ACP wire method of the operation.
-    /// - Throws: ``SubagentSessionError/notPermitted(operation:)``.
-    func refuseChild(_ sessionId: SessionId, operation: String) throws {
-        guard childSession(for: sessionId) != nil else { return }
-        throw SubagentSessionError.notPermitted(operation: operation)
-    }
 }

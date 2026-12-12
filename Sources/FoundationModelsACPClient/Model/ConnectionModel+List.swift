@@ -146,7 +146,6 @@ extension ConnectionModel {
     ///   the agent or of the connection. On an error, the item stays in
     ///   ``sessions``.
     public func deleteSession(_ sessionId: SessionId) async throws {
-        try refuseChild(sessionId, operation: ClientRequestSpan.Method.deleteSession)
         try requireCapability(canDeleteSessions, method: ClientRequestSpan.Method.deleteSession)
         let connection = try openConnection()
         if let open = session(for: sessionId) {

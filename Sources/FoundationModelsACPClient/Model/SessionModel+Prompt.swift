@@ -43,7 +43,6 @@ extension SessionModel {
     ///   task is cancelled.
     public func prompt(_ content: [ContentBlock], meta: JSONValue? = nil) async throws -> PromptResponse {
         try requireWritable()
-        try requireAllowedOnChild(ClientRequestSpan.Method.prompt) { _ in false }
         let entry = UserMessageEntry(content: content, meta: meta)
         addPendingPrompt(entry)
         do {
@@ -144,7 +143,6 @@ extension SessionModel {
     ///   error of the sender: `ConnectionError` after a disconnect.
     public func cancel(meta: JSONValue? = nil) async throws {
         try requireWritable()
-        try requireAllowedOnChild(ClientRequestSpan.Method.cancelSession) { $0.cancel != nil }
         permissions.cancelAll()
         cancelPendingElicitations(reason: ACPClient.clientCancelledReason)
         awaitingURLCompletions.removeAll()
@@ -163,7 +161,6 @@ extension SessionModel {
     ///   peer error, or `ConnectionError` on a disconnect or a timeout.
     public func setConfigOption(_ request: SetSessionConfigOptionRequest) async throws {
         try requireWritable()
-        try requireAllowedOnChild(ClientRequestSpan.Method.setConfigOption) { _ in false }
         try await requestSender.setConfigOption(request)
     }
 

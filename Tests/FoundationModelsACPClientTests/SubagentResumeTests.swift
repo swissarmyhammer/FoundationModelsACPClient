@@ -266,9 +266,6 @@ struct SubagentResumeTests {
         #expect(!child.isWorkStateConfirmed)
         #expect(child.workState == .unknown)
         #expect(child.capabilities == nil)
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.cancelSession)) {
-            try await child.cancel()
-        }
     }
 
     @Test func theFirstCurrentSnapshotConfirmsTheChildWithTheNewCapabilities() async throws {

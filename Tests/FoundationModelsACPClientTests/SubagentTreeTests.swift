@@ -341,63 +341,6 @@ extension SubagentTreeTests {
         #expect(connected.root.pendingElicitations.isEmpty)
     }
 
-    // MARK: - Refused operations
-
-    @Test func promptOnAChildThrowsWithoutSending() async throws {
-        let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnectAtEnd() }
-        let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
-
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.prompt)) {
-            _ = try await child.prompt([textBlock("hi")])
-        }
-    }
-
-    @Test func cancelOnAChildWithNoCancelCapabilityThrowsWithoutSending() async throws {
-        let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnectAtEnd() }
-        let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
-
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.cancelSession)) {
-            try await child.cancel()
-        }
-    }
-
-    @Test func setConfigOptionOnAChildThrowsWithoutSending() async throws {
-        let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnectAtEnd() }
-        let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
-        let request = SetSessionConfigOptionRequest(
-            configId: SessionConfigId(rawValue: "mode"),
-            sessionId: firstChild,
-            value: .id(SessionConfigValueId(rawValue: "fast"))
-        )
-
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.setConfigOption)) {
-            try await child.setConfigOption(request)
-        }
-    }
-
-    @Test func closeOnAChildThrowsWithoutSending() async throws {
-        let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnectAtEnd() }
-        let child = try await connected.announce(SubagentUpdate(sessionId: firstChild))
-
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.closeSession)) {
-            try await connected.model.close(child)
-        }
-    }
-
-    @Test func trashOfAChildThrowsWithoutSending() async throws {
-        let connected = try await SubagentConnection.make()
-        defer { await connected.model.disconnectAtEnd() }
-        _ = try await connected.announce(SubagentUpdate(sessionId: firstChild))
-
-        await #expect(throws: SubagentSessionError.notPermitted(operation: ClientRequestSpan.Method.trashSession)) {
-            try await connected.model.trashSession(firstChild)
-        }
-    }
-
     @Test func slashCommandsOfAChildAreNotOffered() async throws {
         let connected = try await SubagentConnection.make()
         defer { await connected.model.disconnectAtEnd() }

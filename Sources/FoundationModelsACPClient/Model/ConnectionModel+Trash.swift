@@ -209,8 +209,7 @@ extension ConnectionModel {
     /// agent.
     ///
     /// - Parameter sessionId: The id of the session to move to the Trash.
-    /// - Throws: ``SubagentSessionError/notPermitted(operation:)`` for a
-    ///   child session; ``ConnectionModelError/unsupported(method:)`` when
+    /// - Throws: ``ConnectionModelError/unsupported(method:)`` when
     ///   ``canTrashSessions`` is `false`, so the call sends nothing;
     ///   ``SessionNotFoundError`` when the agent does not have the session;
     ///   `ConnectionError.closed` when no connection is open; or each other
@@ -218,7 +217,6 @@ extension ConnectionModel {
     ///   in ``sessions``. A failure of a load again after the trash does not
     ///   make the call fail.
     public func trashSession(_ sessionId: SessionId) async throws {
-        try refuseChild(sessionId, operation: ClientRequestSpan.Method.trashSession)
         try requireCapability(canTrashSessions, method: ClientRequestSpan.Method.trashSession)
         let connection = try openConnection()
         if let open = session(for: sessionId) {

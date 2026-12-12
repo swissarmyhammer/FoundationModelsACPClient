@@ -5,16 +5,6 @@ import FoundationModelsACP
 // parent receives a `subagent_update`, and it gives each folded announcement
 // to ``applyAnnouncement(_:)``.
 
-/// An operation that the client refuses on a child session, with no request.
-public enum SubagentSessionError: Error, Hashable, Sendable {
-    /// The agent does not allow the operation on a child session. The model
-    /// sent no request.
-    ///
-    /// - Parameter operation: The ACP wire method of the operation, for
-    ///   example `session/prompt`.
-    case notPermitted(operation: String)
-}
-
 /// The state of the foreground work of a session, in the words of the user
 /// interface.
 public enum SessionWorkState: Hashable, Sendable {
@@ -215,22 +205,6 @@ extension SessionModel {
     func addChild(_ child: SessionModel) {
         child.parent = self
         children.append(child)
-    }
-
-    /// Throws when this session is a child and does not allow an operation.
-    ///
-    /// The client allows on a child only what the capabilities of the child
-    /// advertise. Today that is the cancel.
-    ///
-    /// - Parameters:
-    ///   - operation: The ACP wire method of the operation.
-    ///   - isAllowed: Whether the capabilities of the child allow it.
-    /// - Throws: ``SubagentSessionError/notPermitted(operation:)``.
-    func requireAllowedOnChild(_ operation: String, allowed isAllowed: (SubagentSessionCapabilities) -> Bool) throws {
-        guard parent != nil else { return }
-        guard let capabilities, isAllowed(capabilities) else {
-            throw SubagentSessionError.notPermitted(operation: operation)
-        }
     }
 }
 

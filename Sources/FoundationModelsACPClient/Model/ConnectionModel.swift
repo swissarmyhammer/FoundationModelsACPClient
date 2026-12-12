@@ -23,7 +23,7 @@ import Observation
 ///
 /// Each session model that the connection makes gets the coalescing cadence,
 /// the clock, the wall clock, and the folder of its terminal output given to
-/// ``init(coalescingCadence:clock:now:logger:identitySource:terminalOutputFolder:)``,
+/// ``init(coalescingCadence:clock:now:logger:terminalOutputFolder:)``,
 /// and the diagnostic sink of the connection.
 @MainActor @Observable
 public final class ConnectionModel {
@@ -154,19 +154,6 @@ public final class ConnectionModel {
     public var graphQLEndpoints: [SAHGraphQLClient.Endpoint] {
         extensionState(SAHGraphQLExtension.self)?.graphQLEndpoints ?? []
     }
-
-    /// The identity of the person that the last ``initialize(_:)`` sent in
-    /// the `_meta` of its request, or `nil` before the first
-    /// ``initialize(_:)``. A UI can show it.
-    ///
-    /// When the caller put an actor under `GraphQLActor.initializeMetaKey`,
-    /// it is the actor of the caller. Otherwise it is the actor that
-    /// ``identitySource`` gave. A new connection does not clear it.
-    public internal(set) var actor: GraphQLActor?
-
-    /// The source of the identity of the person. ``initialize(_:)`` resolves
-    /// it one time for each `initialize`.
-    @ObservationIgnored let identitySource: any PersonIdentitySource
 
     /// The auth state of the connection. It is ``AuthState/unknown`` before
     /// ``initialize(_:)`` succeeds, and each new connection sets it back to
@@ -393,10 +380,6 @@ public final class ConnectionModel {
     ///     makes. Tests give a manual wall clock, so they do not read the
     ///     system date.
     ///   - logger: The diagnostic sink of the connection; never stdout.
-    ///   - identitySource: The source of the identity of the person, which
-    ///     ``initialize(_:)`` sends to the agent. The default is
-    ///     ``LocalUserIdentitySource``. Only an app with the iCloud
-    ///     entitlement can give an `ICloudIdentitySource`.
     ///   - terminalOutputFolder: Gives the folder of one session, in which
     ///     the model of that session keeps the output of its terminals as
     ///     files. The files are private to the user, and the folder is made
@@ -409,10 +392,8 @@ public final class ConnectionModel {
         clock: any Clock<Duration> = ContinuousClock(),
         now: @escaping @Sendable () -> Date = Date.init,
         logger: ACPLogger = .disabled,
-        identitySource: any PersonIdentitySource = LocalUserIdentitySource(),
         terminalOutputFolder: (@Sendable (SessionId) -> URL)? = nil
     ) {
-        self.identitySource = identitySource
         self.terminalOutputFolder = terminalOutputFolder
         self.coalescingCadence = coalescingCadence
         self.clock = clock
@@ -475,7 +456,7 @@ public final class ConnectionModel {
     ///   - transport: The bidirectional transport to run over.
     ///   - logger: The diagnostic sink of this connection, or `nil` for the
     ///     logger given to
-    ///     ``init(coalescingCadence:clock:now:logger:identitySource:terminalOutputFolder:)``;
+    ///     ``init(coalescingCadence:clock:now:logger:terminalOutputFolder:)``;
     ///     never stdout.
     ///   - requestTimeLimit: How long each request of the connection that
     ///     gives no time limit of its own waits for the response of the

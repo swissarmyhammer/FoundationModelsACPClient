@@ -200,8 +200,7 @@ extension ConnectionModel {
     ///   ``canForkSessions`` is `false`, when `cut` is not `nil` and
     ///   ``canForkWithCut`` is `false`, or when the source has additional
     ///   directories and ``canUseAdditionalDirectories`` is `false`;
-    ///   ``SubagentSessionError/notPermitted(operation:)`` when `sessionId`
-    ///   names a child session; ``ConnectionModelError/sessionNotOpen(sessionId:)``
+    ///   ``ConnectionModelError/sessionNotOpen(sessionId:)``
     ///   when the source is not open, or its model does not know its `cwd`
     ///   yet; `EncodingError` when the cut cannot be encoded. In these cases
     ///   the call sends nothing. The call also throws
@@ -212,7 +211,6 @@ extension ConnectionModel {
     public func forkSession(_ sessionId: SessionId, cut: SAH.ForkCut? = nil) async throws -> SessionModel {
         try requireCapability(canForkSessions, method: ClientRequestSpan.Method.forkSession)
         try requireCapability(cut == nil || canForkWithCut, method: ClientRequestSpan.Method.forkSession)
-        try refuseChild(sessionId, operation: ClientRequestSpan.Method.forkSession)
         let request = try forkRequest(of: sessionId, cut: cut)
         try requireAdditionalDirectoriesCapability(for: request, method: ClientRequestSpan.Method.forkSession)
         let connection = try openConnection()
@@ -359,7 +357,6 @@ extension ConnectionModel {
     ///   the connection of the request is no longer the open connection; the
     ///   `RequestError` of the agent; or the error of the connection.
     private func resumeInTurn(_ request: ResumeSessionRequest) async throws -> SessionModel {
-        try refuseChild(request.sessionId, operation: ClientRequestSpan.Method.resumeSession)
         let connection = try openConnection()
         let sent = removingUnadvertisedMCPServers(from: request)
         if let open = self.session(for: sent.sessionId) {
@@ -709,7 +706,6 @@ extension ConnectionModel {
     ///   connection is open, or the error of the agent or of the connection.
     public func close(_ session: SessionModel) async throws {
         try session.requireWritable()
-        try refuseChild(session.sessionId, operation: ClientRequestSpan.Method.closeSession)
         try requireCapability(canCloseSessions, method: ClientRequestSpan.Method.closeSession)
         let connection = try openConnection()
         _ = try await sendRecordingAuth(CloseSessionRequest(sessionId: session.sessionId)) {

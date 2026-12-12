@@ -28,8 +28,7 @@ public enum SAHGraphQLEndpointError: Error, Hashable, Sendable {
 ///   root field of the schema is a group with its own scope, and the server
 ///   checks it: a call to a group with the session folder as its scope and no
 ///   session id gets a GraphQL error.
-/// - The client does not send the `viewer` of a call. The agent fills the
-///   viewer from the connection of the call.
+/// - The client does not send the `viewer` of a call.
 /// - Each result is JSON text with sorted keys and no escaped slashes.
 public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     /// The name of the endpoint: `sah`.
@@ -100,7 +99,7 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     ///   - query: The GraphQL document.
     ///   - variables: The values of the variables of the document.
     ///   - operationName: The operation of the document to run, or `nil`.
-    ///   - viewer: Not used. The agent fills the viewer from the connection.
+    ///   - viewer: Not used. The client sends no viewer.
     /// - Returns: The GraphQL response as JSON text. A GraphQL error does not
     ///   throw: the response holds it in `errors`.
     /// - Throws: The errors of ``SAHGraphQLClient/execute(sessionId:document:variables:operationName:)``,
@@ -134,7 +133,7 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     ///   - query: The subscription document.
     ///   - variables: The values of the variables of the document.
     ///   - operationName: The operation of the document to run, or `nil`.
-    ///   - viewer: Not used. The agent fills the viewer from the connection.
+    ///   - viewer: Not used. The client sends no viewer.
     /// - Returns: The GraphQL response of each event as JSON text.
     /// - Throws: An error of the JSON coders for the variables.
     public func subscribe(
