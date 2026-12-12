@@ -36,7 +36,8 @@ extension ConnectionModel {
     /// ``sessions``. The cursor of the last list goes away at the start, so
     /// ``hasMoreSessions`` is `false` until the first page arrives. After the
     /// page, the model follows the session changes of the agent, so that the
-    /// list stays current.
+    /// list stays current. When an earlier follow ended, the call starts it
+    /// again. ``sessions`` tells each call that does so.
     ///
     /// - Parameter cwd: The working directory to filter the sessions by, or
     ///   `nil` for each session.

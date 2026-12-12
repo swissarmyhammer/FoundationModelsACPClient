@@ -10,7 +10,8 @@ import Synchronization
 ///   live session, as a real agent does: its schema is composed at its start.
 /// - `_sah/graphql/execute` answers the cursor query with ``cursor``, with or
 ///   without a live session, as a real agent does: it holds the endpoint of
-///   the group itself.
+///   the group itself. With a `cursorErrorCode`, it answers with that error
+///   and no data.
 /// - `_sah/graphql/subscribe` records the subscription and sends nothing. The
 ///   test sends each change with ``sendChange(of:)``, ends the subscription
 ///   with ``endSubscription()``, and refuses it with
@@ -35,6 +36,10 @@ final class SessionsEndpointStub: Sendable {
     /// The gate that holds each answer of the cursor query.
     private let cursorGate: UpdateGate?
 
+    /// The `extensions.code` of the error that answers each cursor query, or
+    /// `nil` to answer with ``cursor``.
+    private let cursorErrorCode: String?
+
     /// The params of each `_sah/graphql/execute`, in arrival order.
     let executeRequests = ThreadSafeBuffer<SAH.GraphQL.ExecuteRequest>()
 
@@ -48,9 +53,12 @@ final class SessionsEndpointStub: Sendable {
     ///   - cursorGate: The gate that must open before the answer of the cursor
     ///     query goes out, or `nil` to answer at once. The agent makes the
     ///     answer when the request arrives.
-    init(listsGroup: Bool = true, cursorGate: UpdateGate? = nil) {
+    ///   - cursorErrorCode: The `extensions.code` of the error that answers
+    ///     each cursor query, or `nil` to answer with ``cursor``.
+    init(listsGroup: Bool = true, cursorGate: UpdateGate? = nil, cursorErrorCode: String? = nil) {
         self.listsGroup = listsGroup
         self.cursorGate = cursorGate
+        self.cursorErrorCode = cursorErrorCode
     }
 
     /// Gives the endpoint the connection that sends its notifications.
@@ -70,7 +78,7 @@ final class SessionsEndpointStub: Sendable {
         handlers.registerMethod(SAH.GraphQL.Method.execute, params: SAH.GraphQL.ExecuteRequest.self) { request in
             self.executeRequests.append(request)
             await self.cursorGate?.wait()
-            return Self.cursorResult()
+            return self.cursorResult()
         }
         handlers.registerMethod(SAH.GraphQL.Method.subscribe, params: SAH.GraphQL.SubscribeRequest.self) { request in
             self.subscribeRequests.append(request)
@@ -137,10 +145,14 @@ final class SessionsEndpointStub: Sendable {
 
     /// The answer of the cursor query.
     ///
-    /// - Returns: The result with ``cursor``.
-    private static func cursorResult() -> SAH.GraphQL.ExecutionResult {
+    /// - Returns: The result with ``cursor``, or the error of
+    ///   ``cursorErrorCode`` with no data.
+    private func cursorResult() -> SAH.GraphQL.ExecutionResult {
+        if let cursorErrorCode {
+            return SAH.GraphQL.ExecutionResult(errors: [Self.error(code: cursorErrorCode)])
+        }
         let group = JSONValue.object(["cursor": .string(Self.cursor)])
-        return SAH.GraphQL.ExecutionResult(data: .object([groupName: group]))
+        return SAH.GraphQL.ExecutionResult(data: .object([Self.groupName: group]))
     }
 
     /// Makes one GraphQL error with a code.

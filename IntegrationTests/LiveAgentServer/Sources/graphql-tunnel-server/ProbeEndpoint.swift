@@ -181,7 +181,8 @@ struct ProbeTool: GraphQLEndpointTool, OperationDescribing, GraphQLCatalogGroupP
     var sessionToolFactory: SessionToolFactory {
         let schemaOnly = SchemaOnlyGraphQLEndpoint(
             name: endpoint.name, version: endpoint.version, scope: endpoint.scope,
-            schema: endpoint.schema, fieldMarks: endpoint.fieldMarks, nameHints: endpoint.nameHints)
+            schema: endpoint.schema, executableSchema: nil, fieldMarks: endpoint.fieldMarks,
+            nameHints: endpoint.nameHints)
         return SessionToolFactory(schemaOnlyGroup: group(over: schemaOnly)) { _ in
             [SessionOperationMount(noun: name, tool: self)]
         }

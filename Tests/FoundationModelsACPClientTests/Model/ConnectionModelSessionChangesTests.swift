@@ -104,15 +104,19 @@ private enum SessionChangeFixtures {
     ///   - advertisesTrash: Tells whether the agent advertises the Trash.
     ///   - cursorGate: The gate that holds the answer of the cursor query of
     ///     the agent, or `nil`.
+    ///   - cursorErrorCode: The code of the error that the agent answers the
+    ///     cursor query with, or `nil`.
     /// - Returns: The connected model.
     /// - Throws: Whatever the setup or `initialize` threw.
     @MainActor
     static func connect(
         listsGroup: Bool = true,
         advertisesTrash: Bool = true,
-        cursorGate: UpdateGate? = nil
+        cursorGate: UpdateGate? = nil,
+        cursorErrorCode: String? = nil
     ) async throws -> Connected {
-        let endpoint = SessionsEndpointStub(listsGroup: listsGroup, cursorGate: cursorGate)
+        let endpoint = SessionsEndpointStub(
+            listsGroup: listsGroup, cursorGate: cursorGate, cursorErrorCode: cursorErrorCode)
         let store = try TrashStore(
             live: [info(liveId), info(otherLiveId)],
             trashed: [info(trashedId), info(otherTrashedId)],
@@ -329,6 +333,46 @@ struct ConnectionModelSessionChangesTests {
         try await connected.model.refreshSessions()
 
         try await connected.waitForSubscriptions(2)
+    }
+
+    @Test func aNewSessionFollowsAgainAfterTheAgentEndsTheSubscription() async throws {
+        let connected = try await SessionChangeFixtures.connect()
+        defer { await connected.model.disconnectAtEnd() }
+        try await connected.loadAndFollow()
+        try await connected.endpoint.endSubscription()
+        try await connected.waitForTheEndOfTheFollow()
+        try connected.store.trashBehindTheClient(SessionChangeFixtures.liveId)
+
+        _ = try await connected.model.newSession(NewSessionRequest(cwd: SessionChangeFixtures.workingDirectory))
+        try await connected.waitForSubscriptions(2)
+
+        #expect(connected.model.sessions.map(\.sessionId) == [SessionChangeFixtures.otherLiveId])
+    }
+
+    @Test func aResumedSessionFollowsAgainAfterTheAgentEndsTheSubscription() async throws {
+        let connected = try await SessionChangeFixtures.connect()
+        defer { await connected.model.disconnectAtEnd() }
+        try await connected.loadAndFollow()
+        try await connected.endpoint.endSubscription()
+        try await connected.waitForTheEndOfTheFollow()
+
+        _ = try await connected.model.resumeSession(
+            ResumeSessionRequest(
+                cwd: SessionChangeFixtures.workingDirectory, sessionId: SessionChangeFixtures.liveId))
+
+        try await connected.waitForSubscriptions(2)
+    }
+
+    @Test func aCursorQueryThatTheAgentAnswersWithAnErrorEndsTheFollowAndLoadsNoList() async throws {
+        let connected = try await SessionChangeFixtures.connect(cursorErrorCode: "INTERNAL_ERROR")
+        defer { await connected.model.disconnectAtEnd() }
+
+        try await connected.model.refreshSessions()
+        try await connected.waitForTheEndOfTheFollow()
+
+        #expect(connected.endpoint.subscribeRequests.elements.isEmpty)
+        // The one load of the list is the load of `refreshSessions()`.
+        #expect(connected.store.listRequests.count == 1)
     }
 
     @Test func aRefusedSubscriptionEndsTheFollowAndLoadsNoList() async throws {

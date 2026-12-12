@@ -1,5 +1,5 @@
 {
-  "originHash" : "5ce240ad9770e53cc29a5d857f3ef201c337aad4bb0e956541d45ec26231a9e7",
+  "originHash" : "49f2b0244ea292dba2d9c06250e78418b89359f187eb435ba30a231225315a13",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -16,7 +16,7 @@
       "location" : "git@github.com:swissarmyhammer/FolderWatch.git",
       "state" : {
         "branch" : "main",
-        "revision" : "ac77960d5d744cef12c39ff63d8398d9850f0489"
+        "revision" : "9fc716e32f86b77e68e69c2e0d5901111c30f14e"
       }
     },
     {
@@ -34,7 +34,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsACPAgent.git",
       "state" : {
         "branch" : "main",
-        "revision" : "d180b2b5590306f37693f7a06fbfaaacc87f3595"
+        "revision" : "7fc77ca7299859ed3b4dcd35b7dce9da1399245c"
       }
     },
     {
@@ -43,7 +43,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsACPClient.git",
       "state" : {
         "branch" : "main",
-        "revision" : "114da50e066c20a4cafbd2a68a9f64058b2f4d55"
+        "revision" : "b3e1d6b0f0ab32890d720973df4e12765bfb7d90"
       }
     },
     {
@@ -52,7 +52,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsAgents.git",
       "state" : {
         "branch" : "main",
-        "revision" : "a53507aea5f9ed2f3f246d4cfb4a415eb24feb05"
+        "revision" : "4ca54c206b6c0be2a4f2a256559a6494a2392c48"
       }
     },
     {
@@ -70,7 +70,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsCodeContext.git",
       "state" : {
         "branch" : "main",
-        "revision" : "440a8308598c4c6a3235308cbb9f4430e01f4709"
+        "revision" : "845c76f4ca8c47b3295acbbfe8b1f5a576a665c2"
       }
     },
     {
@@ -88,7 +88,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsExtras.git",
       "state" : {
         "branch" : "main",
-        "revision" : "2c23d2006987e871c00cb588a2efa89b07745b4a"
+        "revision" : "e109d89c3828a1f0082f8fcee2df705b73f90b39"
       }
     },
     {
@@ -106,7 +106,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsKanban.git",
       "state" : {
         "branch" : "main",
-        "revision" : "e2d1b42b1f5a08292135815e895ee79c8b9048fd"
+        "revision" : "5318fc20c5709ed9549a9da931880d7a50e15c10"
       }
     },
     {
@@ -124,7 +124,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsMarketplaces.git",
       "state" : {
         "branch" : "main",
-        "revision" : "951f0c47bcd9dc1b669b3a7747a3c4d859a74950"
+        "revision" : "90cc9edb2bd8f7b1d36b1c2624b63c479b63fde4"
       }
     },
     {
@@ -142,7 +142,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsMultitool.git",
       "state" : {
         "branch" : "main",
-        "revision" : "33af7a70941a6494421bb434d76960569f0497f9"
+        "revision" : "6ac8c8e9c41bc915278a9a262cc71102347483f6"
       }
     },
     {
@@ -160,7 +160,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsRouter.git",
       "state" : {
         "branch" : "main",
-        "revision" : "2d8ea22e2311cc1045c60b0599ec5924d96d38d7"
+        "revision" : "7c8dceb502b71fcffdeaca11e8ccfa72fdf9fa6a"
       }
     },
     {
@@ -169,7 +169,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsRules.git",
       "state" : {
         "branch" : "main",
-        "revision" : "c35114e0affeeac0fb6b2617acde0728436f635e"
+        "revision" : "206e7136aa8b612de8446a55a6a4d6c914f4f1f7"
       }
     },
     {
@@ -178,7 +178,7 @@
       "location" : "git@github.com:swissarmyhammer/FoundationModelsSkills.git",
       "state" : {
         "branch" : "main",
-        "revision" : "39692629864e008308a1432960e43a23517d420f"
+        "revision" : "670677254b9882b6cef9e1970aacf94f7c0fd199"
       }
     },
     {
@@ -214,7 +214,7 @@
       "location" : "git@github.com:swissarmyhammer/llama-cpp-swift.git",
       "state" : {
         "branch" : "main",
-        "revision" : "4e404dee94d8fcdaf7839674d8a4d45f59314e8f"
+        "revision" : "6705fda92923771820e607729a2811f4504f0949"
       }
     },
     {
@@ -339,8 +339,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-distributed-tracing.git",
       "state" : {
-        "revision" : "9f982a7ec8dd815bf57024e39de592813ca14399",
-        "version" : "1.7.4"
+        "revision" : "d9acf0253296504eb10d8f961ed79b8dddf83ac2",
+        "version" : "1.8.0"
       }
     },
     {
@@ -357,8 +357,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/huggingface/swift-jinja.git",
       "state" : {
-        "revision" : "cf4b7a9ede19e5475c211986c03fe0ac5a5b2abb",
-        "version" : "3.3.0"
+        "revision" : "6221a38fbf4719ef1b5cfe406eedf38d035edfde",
+        "version" : "3.4.0"
       }
     },
     {
@@ -375,8 +375,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-log.git",
       "state" : {
-        "revision" : "c7413d967b97aae67c46452bf7645bdb7b200e8e",
-        "version" : "1.17.2"
+        "revision" : "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
+        "version" : "1.18.0"
       }
     },
     {
@@ -393,8 +393,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio.git",
       "state" : {
-        "revision" : "7b21dca05cdb80b9806b3000ccc375d3306544e5",
-        "version" : "2.105.3"
+        "revision" : "7934ad32eaff7925ae07ec4eb1b06e7cfaabd0c8",
+        "version" : "2.106.0"
       }
     },
     {
@@ -438,8 +438,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-system.git",
       "state" : {
-        "revision" : "640e5755b5826f4437eaeedd366fd776737db62c",
-        "version" : "1.9.0"
+        "revision" : "97add3185a407c9c2a8b5a09578c49bda2706dba",
+        "version" : "1.9.1"
       }
     },
     {
@@ -456,8 +456,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/scinfu/SwiftSoup.git",
       "state" : {
-        "revision" : "83ccafb50878ed7ea8886f4a3b107fa4caece252",
-        "version" : "2.14.5"
+        "revision" : "0f2673d141da653f5a0747525524dbed72dbc4ff",
+        "version" : "2.15.0"
       }
     },
     {

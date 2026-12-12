@@ -129,6 +129,7 @@ extension ConnectionModel {
         }
         attachToEvents(session)
         try register(session, openedOver: connection)
+        followSessionChanges()
         return session
     }
 
@@ -384,6 +385,7 @@ extension ConnectionModel {
             unregisterAndClose(session)
             throw ConnectionError.closed
         }
+        followSessionChanges()
         return session
     }
 

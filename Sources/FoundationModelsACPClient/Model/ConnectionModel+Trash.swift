@@ -47,7 +47,9 @@ extension ConnectionModel {
     /// Trash. The call keeps `cwd`, and each later call of the
     /// session Trash loads the list again with it. When a second refresh
     /// starts while this one runs, the result of the second refresh replaces
-    /// the result of this one.
+    /// the result of this one. After the load, the model follows the session
+    /// changes of the agent. When an earlier follow ended, the call starts it
+    /// again. ``sessions`` tells each call that does so.
     ///
     /// - Parameter cwd: The working directory to filter the trashed sessions
     ///   by, or `nil` for each trashed session.

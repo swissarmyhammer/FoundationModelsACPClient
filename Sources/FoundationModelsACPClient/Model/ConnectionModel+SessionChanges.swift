@@ -12,7 +12,9 @@ import FoundationModelsACP
 //
 // The group needs no session: the agent holds the endpoint of the group, and
 // answers a call with no session id, also before the first session. So the
-// model starts the follow after each load of a list.
+// model starts the follow after each load of a list. A follow that ended starts
+// again at the next load of a list, and at the next session that the model
+// opens.
 
 extension ConnectionModel {
     /// The group of the composed schema that tells the session changes, as
@@ -45,8 +47,10 @@ extension ConnectionModel {
     /// The call does nothing when the model holds no list, or when the agent
     /// does not serve the session list and the session Trash. The follow runs
     /// in a task of its own. It ends when the agent does not serve the
-    /// `sessions` group, when the agent ends the subscription, and
-    /// when the connection closes. A later call starts it again.
+    /// `sessions` group, when the agent ends the subscription, when a call of
+    /// the follow fails, and when the connection closes. A later call starts
+    /// it again: ``refreshSessions(cwd:)``, ``refreshTrashedSessions(cwd:)``,
+    /// and each open of a session make one.
     func followSessionChanges() {
         guard sessionChangesFollow == nil, canListSessions, canTrashSessions,
             heldSessionList != nil || trashListQuery != nil

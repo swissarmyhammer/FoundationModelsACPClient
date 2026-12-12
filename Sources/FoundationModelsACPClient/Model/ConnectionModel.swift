@@ -57,6 +57,16 @@ public final class ConnectionModel {
     /// another client. The group needs no session, so the model follows from
     /// the first load of a list.
     ///
+    /// The follow ends when the agent ends its subscription (for example with
+    /// `RESYNC_REQUIRED`) or when a call of the follow fails. The model does
+    /// not tell that it ended, and the lists then do not show the changes
+    /// that were made elsewhere. The follow starts again, and loads the held
+    /// lists again, only at these calls, when they succeed:
+    /// ``refreshSessions(cwd:)``, ``refreshTrashedSessions(cwd:)``,
+    /// ``newSession(_:)``, ``forkSession(_:cut:)``, and
+    /// ``resumeSession(_:)`` of a session that is not open.
+    /// ``loadMoreSessions()`` does not start it again.
+    ///
     /// The list holds one item for each session id. When a page gives a
     /// session id that the list already holds, the new item replaces the
     /// earlier item in its position, and the model logs one warning.
