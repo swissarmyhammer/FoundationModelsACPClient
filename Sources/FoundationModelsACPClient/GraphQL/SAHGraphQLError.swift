@@ -16,4 +16,14 @@ public enum SAHGraphQLError: Error, Hashable, Sendable {
     /// The connection closed before the result, or while the subscription
     /// was open.
     case connectionClosed
+
+    /// The agent did not answer `_sah/graphql/subscribe` within the time
+    /// limit of the client
+    /// (``SAHGraphQLClient/defaultSubscribeAnswerTimeLimit``, unless the host
+    /// gave another one).
+    ///
+    /// The subscription did not start for the caller, and the client told
+    /// the agent to stop it. The connection stays open, so the caller can
+    /// subscribe again.
+    case subscribeTimedOut
 }

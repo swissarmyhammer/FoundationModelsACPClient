@@ -201,8 +201,13 @@ for try await change in changes {
 }
 ```
 
-A subscription that does not start throws at `subscribe`. When the caller stops
-the iteration, or its task is cancelled, the client unsubscribes.
+A subscription that does not start throws at `subscribe`. The wait for the
+answer of the agent has its own time limit, 10 seconds unless the client gets
+another one (`SAHGraphQLClient(connection:subscribeAnswerTimeLimit:clock:)`);
+after it, `subscribe` throws `SAHGraphQLError.subscribeTimedOut`, also on a
+connection with no request time limit. When the caller stops the iteration, its
+task is cancelled, or the call throws on the time limit, the client tells the
+agent at once and unsubscribes.
 `try await client.endpoint(sessionId:)` gives the same calls as a
 `GraphQLEndpoint` of `FoundationModelsExtras`.
 

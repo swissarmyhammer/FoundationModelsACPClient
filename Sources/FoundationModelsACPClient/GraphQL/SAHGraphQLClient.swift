@@ -11,7 +11,7 @@ import FoundationModelsACP
 /// link a GraphQL engine (D79).
 ///
 /// Make it over the ACP connection of a ``ConnectionModel``
-/// (``init(connection:)``), which sends the `_sah/graphql/*` messages to the
+/// (``init(connection:subscribeAnswerTimeLimit:clock:)``), which sends the `_sah/graphql/*` messages to the
 /// agent. Make it with a stub handler (``init(stub:)``) for the Step 0 stubs
 /// of an app, for previews and for tests: the stub handler answers with
 /// sample JSON. The calls of this type are the same for the two
@@ -118,6 +118,17 @@ public final class SAHGraphQLClient: Sendable {
     /// connection.
     private let backend: any SAHGraphQLBackend
 
+    /// The longest time that ``subscribe(sessionId:document:variables:operationName:)``
+    /// waits for the answer of the agent, unless
+    /// ``init(connection:subscribeAnswerTimeLimit:clock:)`` gets another
+    /// limit: 10 seconds.
+    ///
+    /// The agent answers `_sah/graphql/subscribe` when it registered the
+    /// subscriber, with no model work and no read of the data. That takes
+    /// milliseconds. An agent that needs 10 seconds for it is stuck, and a
+    /// person does not wait longer than that for a list to show its rows.
+    public static let defaultSubscribeAnswerTimeLimit: Duration = .seconds(10)
+
     /// Makes a client that sends each call over the ACP connection of a
     /// connection model.
     ///
@@ -128,10 +139,26 @@ public final class SAHGraphQLClient: Sendable {
     /// of the client. A call with no open connection throws
     /// ``SAHGraphQLError/connectionClosed``.
     ///
-    /// - Parameter connection: The connection model whose connection carries
-    ///   each call.
-    public init(connection: ConnectionModel) {
-        backend = ConnectionGraphQLBackend(model: connection)
+    /// The time limit of the subscribe answer is a limit of this client. The
+    /// `RequestTimeLimit` of the connection does not change it, so a
+    /// connection with no request limit still gives a `subscribe` that ends.
+    ///
+    /// - Parameters:
+    ///   - connection: The connection model whose connection carries each
+    ///     call.
+    ///   - subscribeAnswerTimeLimit: The longest time that a `subscribe` waits
+    ///     for the answer of the agent. After it, the call throws
+    ///     ``SAHGraphQLError/subscribeTimedOut``.
+    ///   - clock: The clock of that time limit. Tests give a manual clock, so
+    ///     no test reads the wall clock.
+    public init(
+        connection: ConnectionModel,
+        subscribeAnswerTimeLimit: Duration = SAHGraphQLClient.defaultSubscribeAnswerTimeLimit,
+        clock: some Clock<Duration> = ContinuousClock()
+    ) {
+        backend = ConnectionGraphQLBackend(
+            model: connection,
+            sleepForTheAnswerTimeLimit: { try await clock.sleep(for: subscribeAnswerTimeLimit) })
     }
 
     /// Makes a client that sends each call to a stub handler, and not to an
@@ -185,10 +212,16 @@ public final class SAHGraphQLClient: Sendable {
     ///
     /// A subscription that does not start throws at the call, and gives no
     /// stream: a call with no open connection, a connection that closes
-    /// before the answer, and a request that the agent refuses. A cancel of
-    /// the calling task ends the wait at once. The client then sends
-    /// `_sah/graphql/unsubscribe` when the agent starts the subscription after
-    /// all.
+    /// before the answer, a request that the agent refuses, and an answer
+    /// that does not come within the time limit of the client
+    /// (``defaultSubscribeAnswerTimeLimit``). That limit is independent of
+    /// the request time limit of the connection, so the wait always ends. A
+    /// cancel of the calling task ends the wait at once.
+    ///
+    /// When the call throws on the time limit, on a cancel, or on an answer
+    /// that is no answer, the client tells the agent at once: it cancels the
+    /// request, and it sends `_sah/graphql/unsubscribe`. So the agent keeps
+    /// no subscription that nobody reads.
     ///
     /// Each element is one GraphQL result of `_sah/graphql/next`, in the
     /// order that the server sends them. The client gives each new
@@ -218,10 +251,11 @@ public final class SAHGraphQLClient: Sendable {
     ///   - operationName: The operation in the document to run.
     /// - Returns: The stream of the GraphQL results of the live subscription.
     /// - Throws: ``SAHGraphQLError/connectionClosed`` when no connection is
-    ///   open or the connection closes before the answer, a `RequestError`
-    ///   when the agent refuses the request, `CancellationError` when the
-    ///   calling task is cancelled before the answer, or an error of the stub
-    ///   handler.
+    ///   open or the connection closes before the answer,
+    ///   ``SAHGraphQLError/subscribeTimedOut`` when the agent does not answer
+    ///   within the time limit, a `RequestError` when the agent refuses the
+    ///   request, `CancellationError` when the calling task is cancelled
+    ///   before the answer, or an error of the stub handler.
     public func subscribe(
         sessionId: SessionId?,
         document: String,

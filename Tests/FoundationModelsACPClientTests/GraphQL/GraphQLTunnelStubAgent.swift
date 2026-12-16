@@ -37,6 +37,29 @@ struct GraphQLSubscriptionScript: Sendable {
     /// The gate that must open before the subscription is live and the agent
     /// answers, or `nil` to answer at once.
     var answerGate: UpdateGate?
+
+    /// The result that the subscribe request gets in place of a
+    /// `SAH.GraphQL.SubscribeResponse`, or `nil` for the response. The agent
+    /// starts the subscription in the two cases.
+    var malformedAnswer: JSONValue?
+}
+
+/// The result of one `_sah/graphql/subscribe` of the ``GraphQLTunnelStubAgent``.
+private enum GraphQLSubscribeAnswer: Encodable {
+    /// The result of the protocol.
+    case started(SAH.GraphQL.SubscribeResponse)
+
+    /// A result that is no `SAH.GraphQL.SubscribeResponse`.
+    case malformed(JSONValue)
+
+    func encode(to encoder: any Encoder) throws {
+        switch self {
+        case .started(let response):
+            try response.encode(to: encoder)
+        case .malformed(let value):
+            try value.encode(to: encoder)
+        }
+    }
 }
 
 /// An agent that serves `initialize` and the `_sah/graphql/*` methods of the
@@ -75,6 +98,10 @@ final class GraphQLTunnelStubAgent: Agent {
 
     /// The params of each `_sah/graphql/subscribe`, in arrival order.
     let subscribeRequests = ThreadSafeBuffer<SAH.GraphQL.SubscribeRequest>()
+
+    /// The subscription id of each `_sah/graphql/subscribe` that the agent
+    /// answered with a result, in answer order.
+    let answeredSubscribes = ThreadSafeBuffer<SAH.GraphQL.SubscriptionId>()
 
     /// The subscription id of each `_sah/graphql/unsubscribe`, in arrival
     /// order.
@@ -143,9 +170,10 @@ final class GraphQLTunnelStubAgent: Agent {
     /// the subscription live, and answers.
     ///
     /// - Parameter request: The params of the call.
-    /// - Returns: The answer that tells that the subscription started.
+    /// - Returns: The answer that tells that the subscription started, or the
+    ///   malformed answer of the script.
     /// - Throws: The refusal of the script, or an error of the wire.
-    private func subscribe(_ request: SAH.GraphQL.SubscribeRequest) async throws -> SAH.GraphQL.SubscribeResponse {
+    private func subscribe(_ request: SAH.GraphQL.SubscribeRequest) async throws -> GraphQLSubscribeAnswer {
         subscribeRequests.append(request)
         if let refusal = subscription.refusal {
             throw refusal
@@ -159,7 +187,8 @@ final class GraphQLTunnelStubAgent: Agent {
         try await sendEnd(of: request.subscriptionId)
         await subscription.answerGate?.wait()
         liveSubscriptions.withLock { _ = $0.insert(request.subscriptionId) }
-        return SAH.GraphQL.SubscribeResponse()
+        answeredSubscribes.append(request.subscriptionId)
+        return subscription.malformedAnswer.map(GraphQLSubscribeAnswer.malformed) ?? .started(SAH.GraphQL.SubscribeResponse())
     }
 
     /// Sends one `_sah/graphql/next`.

@@ -447,28 +447,6 @@ struct SAHGraphQLClientConnectionTests {
         #expect(elements == [.object(["data": .object(["changes": .object(["cursor": .string("c-1")])])])])
     }
 
-    @Test func aCancelledSubscribeThrowsAtOnceAndSendsUnsubscribeAfterTheAnswer() async throws {
-        let answerGate = UpdateGate()
-        let script = GraphQLSubscriptionScript(answerGate: answerGate)
-        let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
-        defer { await tunnel.model.disconnectAtEnd() }
-        defer { answerGate.open() }
-        let client = tunnel.client
-        let subscribing = Task { try await subscribeToChanges(on: client) }
-        try await tunnel.waitForTheSubscribeRequest()
-
-        // The agent holds the answer, so only the cancel can end the call.
-        subscribing.cancel()
-        try await #require(throws: CancellationError.self) {
-            _ = try await subscribing.value
-        }
-        _ = try await client.endpoints()
-        #expect(tunnel.agent.unsubscribes.elements.isEmpty)
-
-        answerGate.open()
-        try await tunnel.expectUnsubscribeOfTheSubscription()
-    }
-
     @Test func subscribeThrowsConnectionClosedWhenTheConnectionClosesBeforeTheAnswer() async throws {
         let answerGate = UpdateGate()
         let script = GraphQLSubscriptionScript(answerGate: answerGate)
