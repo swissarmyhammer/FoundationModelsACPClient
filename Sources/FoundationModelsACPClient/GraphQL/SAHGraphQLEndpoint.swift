@@ -119,13 +119,15 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
         return try Self.text(of: result)
     }
 
-    /// Starts one GraphQL subscription through `_sah/graphql/subscribe`.
+    /// Starts one GraphQL subscription through `_sah/graphql/subscribe`, and
+    /// waits until it is live, as
+    /// ``SAHGraphQLClient/subscribe(sessionId:document:variables:operationName:)``
+    /// does. Each change after the return is in the stream.
     ///
     /// The stream follows the rule of `GraphQLEndpoint`: a
     /// `_sah/graphql/error` gives one last response with the `errors` of the
-    /// server, and the stream then ends normally. A closed connection and a
-    /// refused subscribe request throw, as in
-    /// ``SAHGraphQLClient/subscribe(sessionId:document:variables:operationName:)``.
+    /// server, and the stream then ends normally. A connection that closes
+    /// ends the stream with ``SAHGraphQLError/connectionClosed``.
     /// When the caller stops the iteration, the client sends
     /// `_sah/graphql/unsubscribe`.
     ///
@@ -135,14 +137,16 @@ public struct SAHGraphQLEndpoint: GraphQLEndpoint {
     ///   - operationName: The operation of the document to run, or `nil`.
     ///   - viewer: Not used. The client sends no viewer.
     /// - Returns: The GraphQL response of each event as JSON text.
-    /// - Throws: An error of the JSON coders for the variables.
+    /// - Throws: The errors of
+    ///   ``SAHGraphQLClient/subscribe(sessionId:document:variables:operationName:)``,
+    ///   or an error of the JSON coders for the variables.
     public func subscribe(
         query: String,
         variables: [String: Map],
         operationName: String?,
         viewer: GraphQLViewer?
     ) async throws -> AsyncThrowingStream<String, Error> {
-        let results = client.subscribe(
+        let results = try await client.subscribe(
             sessionId: sessionId,
             document: query,
             variables: try Self.jsonVariables(variables),

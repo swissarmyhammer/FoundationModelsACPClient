@@ -185,8 +185,11 @@ private struct TunnelAgent {
     ///
     /// - Parameter variables: The variables of the subscription.
     /// - Returns: The stream of the subscription.
-    func subscribeToProbe(_ variables: [String: JSONValue]) -> AsyncThrowingStream<JSONValue, any Error> {
-        client.subscribe(sessionId: sessionId, document: probeSubscription, variables: variables)
+    /// - Throws: The error of a subscription that did not start.
+    func subscribeToProbe(
+        _ variables: [String: JSONValue]
+    ) async throws -> AsyncThrowingStream<JSONValue, any Error> {
+        try await client.subscribe(sessionId: sessionId, document: probeSubscription, variables: variables)
     }
 }
 
@@ -406,7 +409,7 @@ struct GraphQLTunnelTests {
         defer { await agent.stop() }
         let eventCount = 3
 
-        let (elements, error) = await collect(agent.subscribeToProbe(["events": .number(Double(eventCount))]))
+        let (elements, error) = try await collect(agent.subscribeToProbe(["events": .number(Double(eventCount))]))
 
         let expected = (1...eventCount).map(probeEvent)
         #expect(elements == expected)
@@ -416,13 +419,13 @@ struct GraphQLTunnelTests {
     @Test func aStoppedIterationStopsTheSubscriptionOnTheServer() async throws {
         let agent = try await TunnelAgent.start()
         defer { await agent.stop() }
-        var watcher = agent.subscribeToProbe(["watchesCancellations": .bool(true)]).makeAsyncIterator()
+        var watcher = try await agent.subscribeToProbe(["watchesCancellations": .bool(true)]).makeAsyncIterator()
         let watching = await nextResult(of: &watcher)
         #expect(try watching.get() == watchingEvent)
 
         // The caller reads one event of a held subscription, and then its
         // task stops the iteration.
-        let held = agent.subscribeToProbe(["events": .number(1), "holds": .bool(true)])
+        let held = try await agent.subscribeToProbe(["events": .number(1), "holds": .bool(true)])
         let (firstEvents, firstContinuation) = AsyncStream<JSONValue>.makeStream()
         let reading = Task {
             for try await event in held {
@@ -446,7 +449,7 @@ struct GraphQLTunnelTests {
     @Test func aClosedConnectionThrowsConnectionClosed() async throws {
         let agent = try await TunnelAgent.start()
         defer { await agent.stop() }
-        var held = agent.subscribeToProbe(["events": .number(1), "holds": .bool(true)]).makeAsyncIterator()
+        var held = try await agent.subscribeToProbe(["events": .number(1), "holds": .bool(true)]).makeAsyncIterator()
         let first = await nextResult(of: &held)
         #expect(try first.get() != nil)
 

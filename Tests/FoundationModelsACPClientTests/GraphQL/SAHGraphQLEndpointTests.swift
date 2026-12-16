@@ -243,14 +243,12 @@ struct SAHGraphQLEndpointTests {
         var direct = try await tunnel.graph.subscribe(
             query: changesSubscription, variables: [:], operationName: nil, viewer: nil
         ).makeAsyncIterator()
-        var started = tunnel.agent.startedSubscriptions.makeAsyncIterator()
         var throughTunnel = try await endpoint.subscribe(
             query: changesSubscription, variables: [:], operationName: nil, viewer: nil
         ).makeAsyncIterator()
-        // The mutation goes after the start of the subscription on the agent,
-        // so the subscription gets its change.
-        #expect(await started.next() != nil)
 
+        // The subscription is live when `subscribe` returns, so it gets the
+        // change of the mutation.
         let added = try await endpoint.execute(
             query: addTaskMutation, variables: ["input": ["title": "Write the tests"]], operationName: nil,
             viewer: nil)
@@ -325,6 +323,24 @@ struct SAHGraphQLEndpointTests {
         #expect(endpoint.sessionId == nil)
         #expect(answer == #"{"data":{"settings":1}}"#)
         #expect(agent.executeRequests.elements.map(\.sessionId) == [nil])
+    }
+
+    @Test func aRefusedSubscriptionThrowsAtTheCall() async throws {
+        let list = [SAHEndpointFixtures.wireEndpoint]
+        let refusal = RequestError(code: .invalidParams, message: "the subscription id is in use")
+        let (model, _) = try await connectStub {
+            GraphQLTunnelStubAgent(
+                connection: $0, endpointList: list, subscription: GraphQLSubscriptionScript(refusal: refusal))
+        }
+        defer { await model.disconnectAtEnd() }
+        let endpoint = try await SAHGraphQLClient(connection: model).endpoint(sessionId: sessionId)
+
+        let error = await #expect(throws: RequestError.self) {
+            _ = try await endpoint.subscribe(
+                query: changesSubscription, variables: [:], operationName: nil, viewer: nil)
+        }
+
+        #expect(error?.code == .invalidParams)
     }
 
     @Test func anErrorNotificationGivesOneLastResponseWithTheErrors() async throws {

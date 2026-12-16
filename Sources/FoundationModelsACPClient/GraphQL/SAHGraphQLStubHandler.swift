@@ -17,6 +17,10 @@ public protocol SAHGraphQLStubHandler: Sendable {
 
     /// Answers a subscription.
     ///
+    /// The return is the answer of `_sah/graphql/subscribe`: return the stream
+    /// when the subscription is live, so that each change after the return is
+    /// in the stream. Throw to show a subscription that the agent refuses.
+    ///
     /// Finish the stream to show `_sah/graphql/complete`. Finish it with
     /// ``SAHGraphQLError/graphQL(_:)`` to show `_sah/graphql/error`, or with
     /// ``SAHGraphQLError/connectionClosed`` to show a lost connection. When the
@@ -25,7 +29,9 @@ public protocol SAHGraphQLStubHandler: Sendable {
     ///
     /// - Parameter request: The subscription operation.
     /// - Returns: The stream of the GraphQL results.
-    func subscribe(_ request: SAHGraphQLClient.Request) -> AsyncThrowingStream<JSONValue, any Error>
+    /// - Throws: The error of a subscription that does not start, for example
+    ///   ``SAHGraphQLError/connectionClosed`` to show a lost connection.
+    func subscribe(_ request: SAHGraphQLClient.Request) async throws -> AsyncThrowingStream<JSONValue, any Error>
 
     /// Lists the endpoints.
     ///

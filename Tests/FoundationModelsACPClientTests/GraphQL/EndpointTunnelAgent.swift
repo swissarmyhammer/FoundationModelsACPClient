@@ -45,13 +45,6 @@ final class EndpointTunnelAgent: Agent {
     /// `_sah/graphql/subscribe`, in arrival order.
     let sessionIds = ThreadSafeBuffer<SessionId?>()
 
-    /// One element for each subscription that the endpoint started, before
-    /// the agent answers its `_sah/graphql/subscribe`.
-    let startedSubscriptions: AsyncStream<SAH.GraphQL.SubscriptionId>
-
-    /// The continuation of ``startedSubscriptions``.
-    private let started: AsyncStream<SAH.GraphQL.SubscriptionId>.Continuation
-
     /// Makes the agent.
     ///
     /// - Parameters:
@@ -65,7 +58,6 @@ final class EndpointTunnelAgent: Agent {
         self.endpoint = endpoint
         self.owner = owner
         self.viewer = viewer
-        (startedSubscriptions, started) = AsyncStream<SAH.GraphQL.SubscriptionId>.makeStream()
     }
 
     var extensionHandlers: ExtensionHandlers {
@@ -130,7 +122,6 @@ final class EndpointTunnelAgent: Agent {
             }
         }
         forwards.withLock { $0[id] = forward }
-        started.yield(id)
         return SAH.GraphQL.SubscribeResponse()
     }
 

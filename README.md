@@ -176,6 +176,36 @@ A request handler reads the highest event sequence first, and waits until
 the consumer applied it. The resume marker is read one time, and it ends the
 replay of every model at that position.
 
+## Server data over GraphQL
+
+An agent with the SAH extensions serves its state over GraphQL: the board, the
+settings, the sessions. `SAHGraphQLClient` runs the documents on the open
+connection of a `ConnectionModel`.
+
+`subscribe` returns when the agent answered that the subscription is live. Thus
+subscribe first, and then read the state: each change after the read is in the
+stream.
+
+```swift
+let client = SAHGraphQLClient(connection: model)
+
+let changes = try await client.subscribe(
+    sessionId: session.sessionId,
+    document: "subscription { kanbanChanged { cursor updates { id } } }")
+let board = try await client.execute(
+    sessionId: session.sessionId,
+    document: "{ kanban { board { cursor name } } }")
+
+for try await change in changes {
+    // Drop each change at or before the cursor of `board`, and apply the rest.
+}
+```
+
+A subscription that does not start throws at `subscribe`. When the caller stops
+the iteration, or its task is cancelled, the client unsubscribes.
+`try await client.endpoint(sessionId:)` gives the same calls as a
+`GraphQLEndpoint` of `FoundationModelsExtras`.
+
 ## Previews
 
 A SwiftUI `#Preview` or a test of your app can make a populated model with

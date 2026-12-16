@@ -15,6 +15,9 @@ private let sessionId = SessionId(rawValue: "session-1")
 /// The document of each query.
 private let boardQuery = "query Board($id: ID!) { board(id: $id) { name } }"
 
+/// The document of each write.
+private let addTaskMutation = "mutation { addTask(input: { title: \"Write the tests\" }) { id } }"
+
 /// The document of each subscription.
 private let changesSubscription = "subscription Changes($after: String) { changes(after: $after) { cursor } }"
 
@@ -81,14 +84,36 @@ private struct TunnelConnection {
             throw error
         }
     }
+
+    /// Waits until the agent got a `_sah/graphql/subscribe`. The close of the
+    /// connection is the failure event.
+    ///
+    /// - Throws: ``WaitEndedOnFailure`` when the connection closed first.
+    func waitForTheSubscribeRequest() async throws {
+        try await waitUntil { !agent.subscribeRequests.elements.isEmpty } orFailWhen: { model.state != .connected }
+    }
+
+    /// Waits until the agent got a `_sah/graphql/unsubscribe`, and expects
+    /// that it is the one of the first subscription. The close of the
+    /// connection is the failure event.
+    ///
+    /// - Throws: ``WaitEndedOnFailure`` when the connection closed first.
+    func expectUnsubscribeOfTheSubscription() async throws {
+        try await waitUntil { !agent.unsubscribes.elements.isEmpty } orFailWhen: { model.state != .connected }
+        let subscribed = try #require(agent.subscribeRequests.elements.first)
+        #expect(agent.unsubscribes.elements == [subscribed.subscriptionId])
+    }
 }
 
 /// Starts the board subscription of the tests on `client`.
 ///
 /// - Parameter client: The client.
-/// - Returns: The stream of the subscription.
-private func subscribeToChanges(on client: SAHGraphQLClient) -> AsyncThrowingStream<JSONValue, any Error> {
-    client.subscribe(
+/// - Returns: The stream of the subscription, which is live.
+/// - Throws: The error of a subscription that did not start.
+private func subscribeToChanges(
+    on client: SAHGraphQLClient
+) async throws -> AsyncThrowingStream<JSONValue, any Error> {
+    try await client.subscribe(
         sessionId: sessionId,
         document: changesSubscription,
         variables: changesVariables,
@@ -294,7 +319,7 @@ struct SAHGraphQLClientConnectionTests {
 
         let subscriptionCount = 2
         for _ in 0..<subscriptionCount {
-            _ = await subscribeToChanges(on: tunnel.client).collect()
+            _ = try await subscribeToChanges(on: tunnel.client).collect()
         }
 
         let requests = tunnel.agent.subscribeRequests.elements
@@ -312,7 +337,7 @@ struct SAHGraphQLClientConnectionTests {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
         defer { await tunnel.model.disconnectAtEnd() }
 
-        let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
+        let (elements, error) = try await subscribeToChanges(on: tunnel.client).collect()
 
         #expect(
             elements == [
@@ -328,41 +353,42 @@ struct SAHGraphQLClientConnectionTests {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
         defer { await tunnel.model.disconnectAtEnd() }
 
-        let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
+        let (elements, error) = try await subscribeToChanges(on: tunnel.client).collect()
 
         #expect(elements == [.object(["data": .object(["changes": .object(["cursor": .string("c-2")])])])])
         #expect(error == nil)
     }
 
-    @Test func subscribeThrowsTheGraphQLErrorsOfAnErrorNotification() async throws {
+    @Test func theStreamThrowsTheGraphQLErrorsOfAnErrorNotification() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent], end: .error(cursorExpiredErrors))
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
         defer { await tunnel.model.disconnectAtEnd() }
 
-        let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
+        let (elements, error) = try await subscribeToChanges(on: tunnel.client).collect()
 
         #expect(elements.count == 1)
         #expect(error as? SAHGraphQLError == .graphQL(.array(cursorExpiredErrors)))
         #expect(tunnel.agent.unsubscribes.elements.isEmpty)
     }
 
-    @Test func subscribeThrowsTheRefusalOfTheSubscribeRequest() async throws {
+    @Test func subscribeThrowsTheRefusalOfTheSubscribeRequestAtTheCall() async throws {
         let refusal = RequestError(code: .invalidParams, message: "the subscription id is in use")
         let script = GraphQLSubscriptionScript(refusal: refusal)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
         defer { await tunnel.model.disconnectAtEnd() }
 
-        let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
+        let error = await #expect(throws: RequestError.self) {
+            _ = try await subscribeToChanges(on: tunnel.client)
+        }
 
-        #expect(elements.isEmpty)
-        #expect((error as? RequestError)?.code == .invalidParams)
+        #expect(error?.code == .invalidParams)
     }
 
-    @Test func subscribeThrowsConnectionClosedWhenTheConnectionCloses() async throws {
+    @Test func theStreamThrowsConnectionClosedWhenTheConnectionCloses() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent], end: .hold)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
         defer { await tunnel.model.disconnectAtEnd() }
-        var iterator = subscribeToChanges(on: tunnel.client).makeAsyncIterator()
+        var iterator = try await subscribeToChanges(on: tunnel.client).makeAsyncIterator()
         let first = try await iterator.next()
         #expect(first != nil)
 
@@ -377,22 +403,94 @@ struct SAHGraphQLClientConnectionTests {
         #expect(ending as? SAHGraphQLError == .connectionClosed)
     }
 
-    @Test func subscribeOnAClosedConnectionThrowsConnectionClosed() async throws {
+    @Test func subscribeOnAClosedConnectionThrowsConnectionClosedAtTheCall() async throws {
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0) }
         await tunnel.model.disconnectAtEnd()
 
-        let (elements, error) = await subscribeToChanges(on: tunnel.client).collect()
-
-        #expect(elements.isEmpty)
-        #expect(error as? SAHGraphQLError == .connectionClosed)
+        await #expect(throws: SAHGraphQLError.connectionClosed) {
+            _ = try await subscribeToChanges(on: tunnel.client)
+        }
         #expect(tunnel.agent.subscribeRequests.elements.isEmpty)
+    }
+
+    /// The agent holds its answer, and the subscription is live only from the
+    /// answer on. The caller writes as soon as `subscribe` returns, so a
+    /// `subscribe` that returns before the answer loses the change.
+    @Test func aWriteAfterSubscribeReturnsIsNeverLost() async throws {
+        let answerGate = UpdateGate()
+        let tunnel = try await TunnelConnection.make {
+            GraphQLTunnelStubAgent(
+                connection: $0, executeChange: firstEvent,
+                subscription: GraphQLSubscriptionScript(answerGate: answerGate))
+        }
+        defer { await tunnel.model.disconnectAtEnd() }
+        defer { answerGate.open() }
+        let client = tunnel.client
+        let writing = Task {
+            let changes = try await subscribeToChanges(on: client)
+            _ = try await client.execute(sessionId: sessionId, document: addTaskMutation)
+            return changes
+        }
+        try await tunnel.waitForTheSubscribeRequest()
+
+        // The agent serves other calls while it holds the answer, and the
+        // write does not come.
+        _ = try await client.endpoints()
+        #expect(tunnel.agent.executeRequests.elements.isEmpty)
+        answerGate.open()
+
+        // The agent sends the change before it answers the write, so the
+        // stream has the change when the connection closes.
+        let changes = try await writing.value
+        await tunnel.model.disconnectAtEnd()
+        let (elements, _) = await changes.collect()
+        #expect(elements == [.object(["data": .object(["changes": .object(["cursor": .string("c-1")])])])])
+    }
+
+    @Test func aCancelledSubscribeThrowsAtOnceAndSendsUnsubscribeAfterTheAnswer() async throws {
+        let answerGate = UpdateGate()
+        let script = GraphQLSubscriptionScript(answerGate: answerGate)
+        let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
+        defer { await tunnel.model.disconnectAtEnd() }
+        defer { answerGate.open() }
+        let client = tunnel.client
+        let subscribing = Task { try await subscribeToChanges(on: client) }
+        try await tunnel.waitForTheSubscribeRequest()
+
+        // The agent holds the answer, so only the cancel can end the call.
+        subscribing.cancel()
+        try await #require(throws: CancellationError.self) {
+            _ = try await subscribing.value
+        }
+        _ = try await client.endpoints()
+        #expect(tunnel.agent.unsubscribes.elements.isEmpty)
+
+        answerGate.open()
+        try await tunnel.expectUnsubscribeOfTheSubscription()
+    }
+
+    @Test func subscribeThrowsConnectionClosedWhenTheConnectionClosesBeforeTheAnswer() async throws {
+        let answerGate = UpdateGate()
+        let script = GraphQLSubscriptionScript(answerGate: answerGate)
+        let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
+        defer { await tunnel.model.disconnectAtEnd() }
+        defer { answerGate.open() }
+        let client = tunnel.client
+        let subscribing = Task { try await subscribeToChanges(on: client) }
+        try await tunnel.waitForTheSubscribeRequest()
+
+        await tunnel.agentConnection.close()
+
+        await #expect(throws: SAHGraphQLError.connectionClosed) {
+            _ = try await subscribing.value
+        }
     }
 
     @Test func aStoppedIterationSendsUnsubscribeWithTheSubscriptionId() async throws {
         let script = GraphQLSubscriptionScript(events: [firstEvent], end: .hold)
         let tunnel = try await TunnelConnection.make { GraphQLTunnelStubAgent(connection: $0, subscription: script) }
         defer { await tunnel.model.disconnectAtEnd() }
-        let stream = subscribeToChanges(on: tunnel.client)
+        let stream = try await subscribeToChanges(on: tunnel.client)
 
         // The caller reads one element, and then its task stops the
         // iteration.
@@ -407,11 +505,6 @@ struct SAHGraphQLClientConnectionTests {
         reading.cancel()
         firstContinuation.finish()
 
-        let model = tunnel.model
-        try await waitUntil { !tunnel.agent.unsubscribes.elements.isEmpty } orFailWhen: {
-            model.state != .connected
-        }
-        let subscribed = try #require(tunnel.agent.subscribeRequests.elements.first)
-        #expect(tunnel.agent.unsubscribes.elements == [subscribed.subscriptionId])
+        try await tunnel.expectUnsubscribeOfTheSubscription()
     }
 }

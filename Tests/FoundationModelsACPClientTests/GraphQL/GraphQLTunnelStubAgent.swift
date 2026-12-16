@@ -1,4 +1,5 @@
 import FoundationModelsACP
+import Synchronization
 
 /// What the ``GraphQLTunnelStubAgent`` does for each `_sah/graphql/subscribe`.
 ///
@@ -32,6 +33,10 @@ struct GraphQLSubscriptionScript: Sendable {
     /// The error that the subscribe request gets in place of its answer, or
     /// `nil` for the answer.
     var refusal: RequestError?
+
+    /// The gate that must open before the subscription is live and the agent
+    /// answers, or `nil` to answer at once.
+    var answerGate: UpdateGate?
 }
 
 /// An agent that serves `initialize` and the `_sah/graphql/*` methods of the
@@ -49,6 +54,11 @@ final class GraphQLTunnelStubAgent: Agent {
 
     /// The answer of each `_sah/graphql/execute`.
     private let executeResult: SAH.GraphQL.ExecutionResult
+
+    /// The change that each `_sah/graphql/execute` writes, or `nil` when an
+    /// execute writes nothing. The agent sends it to each live subscription
+    /// before it answers the execute.
+    private let executeChange: SAH.GraphQL.ExecutionResult?
 
     /// The answer of each `_sah/graphql/endpoints`.
     private let endpointList: [SAH.GraphQL.Endpoint]
@@ -70,11 +80,17 @@ final class GraphQLTunnelStubAgent: Agent {
     /// order.
     let unsubscribes = ThreadSafeBuffer<SAH.GraphQL.SubscriptionId>()
 
+    /// The subscriptions that are live now. A write reaches only these, so a
+    /// write before the answer of a subscribe request is lost for it.
+    private let liveSubscriptions = Mutex<Set<SAH.GraphQL.SubscriptionId>>([])
+
     /// Makes the agent.
     ///
     /// - Parameters:
     ///   - connection: The connection back to the client.
     ///   - executeResult: The answer of each `_sah/graphql/execute`.
+    ///   - executeChange: The change that each `_sah/graphql/execute` writes,
+    ///     or `nil` when an execute writes nothing.
     ///   - endpointList: The answer of each `_sah/graphql/endpoints`.
     ///   - subscription: What the agent does for each
     ///     `_sah/graphql/subscribe`.
@@ -83,12 +99,14 @@ final class GraphQLTunnelStubAgent: Agent {
     init(
         connection: AgentSideConnection,
         executeResult: SAH.GraphQL.ExecutionResult = SAH.GraphQL.ExecutionResult(),
+        executeChange: SAH.GraphQL.ExecutionResult? = nil,
         endpointList: [SAH.GraphQL.Endpoint] = [],
         subscription: GraphQLSubscriptionScript = GraphQLSubscriptionScript(),
         initializeMeta: SAH.InitializeMeta? = nil
     ) {
         self.connection = connection
         self.executeResult = executeResult
+        self.executeChange = executeChange
         self.endpointList = endpointList
         self.subscription = subscription
         self.initializeMeta = initializeMeta
@@ -98,6 +116,11 @@ final class GraphQLTunnelStubAgent: Agent {
         var handlers = ExtensionHandlers()
         handlers.registerMethod(SAH.GraphQL.Method.execute, params: SAH.GraphQL.ExecuteRequest.self) { request in
             self.executeRequests.append(request)
+            if let change = self.executeChange {
+                for id in self.liveSubscriptions.withLock({ $0 }) {
+                    try await self.sendNext(change, for: id)
+                }
+            }
             return self.executeResult
         }
         handlers.registerMethod(SAH.GraphQL.Method.endpoints, params: SAH.GraphQL.EndpointsRequest.self) { _ in
@@ -109,13 +132,15 @@ final class GraphQLTunnelStubAgent: Agent {
         handlers.registerNotification(
             SAH.GraphQL.Method.unsubscribe, params: SAH.GraphQL.UnsubscribeNotification.self
         ) { notification in
+            self.liveSubscriptions.withLock { _ = $0.remove(notification.subscriptionId) }
             self.unsubscribes.append(notification.subscriptionId)
         }
         return handlers
     }
 
     /// Serves one `_sah/graphql/subscribe`: records it, sends the
-    /// notifications of the script, and answers.
+    /// notifications of the script, waits for the gate of the script, makes
+    /// the subscription live, and answers.
     ///
     /// - Parameter request: The params of the call.
     /// - Returns: The answer that tells that the subscription started.
@@ -132,6 +157,8 @@ final class GraphQLTunnelStubAgent: Agent {
             try await sendNext(event, for: request.subscriptionId)
         }
         try await sendEnd(of: request.subscriptionId)
+        await subscription.answerGate?.wait()
+        liveSubscriptions.withLock { _ = $0.insert(request.subscriptionId) }
         return SAH.GraphQL.SubscribeResponse()
     }
 

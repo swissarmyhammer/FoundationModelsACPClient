@@ -100,7 +100,7 @@ extension ConnectionModel {
             await makeListsCurrent()
             try Task.checkCancellation()
             return SessionChangeSignals(
-                of: client.subscribe(
+                of: try await client.subscribe(
                     sessionId: nil,
                     document: Self.changesDocument,
                     variables: [Self.afterVariable: cursor]

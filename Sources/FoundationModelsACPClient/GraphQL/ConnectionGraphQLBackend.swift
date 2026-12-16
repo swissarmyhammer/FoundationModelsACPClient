@@ -12,11 +12,14 @@ protocol SAHGraphQLBackend: Sendable {
     ///   or another error of the backend.
     func execute(_ request: SAHGraphQLClient.Request) async throws -> JSONValue
 
-    /// Starts a subscription.
+    /// Starts a subscription, and waits until it is live.
     ///
     /// - Parameter request: The subscription operation.
-    /// - Returns: The stream of the GraphQL results.
-    func subscribe(_ request: SAHGraphQLClient.Request) -> AsyncThrowingStream<JSONValue, any Error>
+    /// - Returns: The stream of the GraphQL results of the live subscription.
+    /// - Throws: ``SAHGraphQLError/connectionClosed`` for a lost connection,
+    ///   `CancellationError` for a cancelled caller, or the error of a
+    ///   subscription that did not start.
+    func subscribe(_ request: SAHGraphQLClient.Request) async throws -> AsyncThrowingStream<JSONValue, any Error>
 
     /// Lists the endpoints.
     ///
@@ -35,8 +38,8 @@ struct StubGraphQLBackend: SAHGraphQLBackend {
         try await stub.execute(request)
     }
 
-    func subscribe(_ request: SAHGraphQLClient.Request) -> AsyncThrowingStream<JSONValue, any Error> {
-        stub.subscribe(request)
+    func subscribe(_ request: SAHGraphQLClient.Request) async throws -> AsyncThrowingStream<JSONValue, any Error> {
+        try await stub.subscribe(request)
     }
 
     func endpoints() async throws -> [SAHGraphQLClient.Endpoint] {
@@ -94,21 +97,25 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
         return result.jsonValue
     }
 
-    /// Starts the subscription in a task, and gives its stream at once.
+    /// Starts the subscription in a task, and gives its stream when the agent
+    /// answered `_sah/graphql/subscribe`.
     ///
-    /// The task routes the new subscription id before it sends
-    /// `_sah/graphql/subscribe`, because the agent can send
-    /// `_sah/graphql/next` before its answer. The task ends when the
-    /// subscribe request has its answer. When the caller stops the iteration,
-    /// a second task waits for that answer, and then sends
-    /// `_sah/graphql/unsubscribe`. Thus the agent gets the unsubscribe after
-    /// it started the subscription.
-    func subscribe(_ request: SAHGraphQLClient.Request) -> AsyncThrowingStream<JSONValue, any Error> {
+    /// The task routes the new subscription id before it sends the request,
+    /// because the agent can send `_sah/graphql/next` before its answer. The
+    /// stream keeps these results for the caller.
+    ///
+    /// A cancel of the caller ends the call at once, but not the task: the
+    /// agent can start the subscription after the cancel. The call then
+    /// releases the stream. When the stream is released, or the caller stops
+    /// its iteration, a second task waits for the answer, and then sends
+    /// `_sah/graphql/unsubscribe`. Thus the agent gets the unsubscribe of each
+    /// subscription that it started, after the start.
+    func subscribe(_ request: SAHGraphQLClient.Request) async throws -> AsyncThrowingStream<JSONValue, any Error> {
         let id = SAH.GraphQL.SubscriptionId(rawValue: UUID().uuidString)
         let (stream, continuation) = AsyncThrowingStream<JSONValue, any Error>.makeStream()
         let model = model
         let start = Task {
-            await Self.start(request, id: id, continuation: continuation, on: model)
+            try await Self.start(request, id: id, continuation: continuation, on: model)
         }
         continuation.onTermination = { termination in
             guard case .cancelled = termination else {
@@ -118,6 +125,7 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
                 await Self.stop(id, startedBy: start)
             }
         }
+        _ = try await start.valueUnlessCancelled
         return stream
     }
 
@@ -131,45 +139,42 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
         return response.endpoints.map(SAHGraphQLClient.Endpoint.init)
     }
 
-    /// Routes one subscription and sends `_sah/graphql/subscribe`.
+    /// Routes one subscription, sends `_sah/graphql/subscribe`, and waits for
+    /// the answer.
     ///
     /// - Parameters:
     ///   - request: The subscription operation.
     ///   - id: The new subscription id.
     ///   - continuation: The continuation of the stream of the subscription.
     ///   - model: The model whose open connection carries the subscription.
-    /// - Returns: The route that carries the subscription, or `nil` when the
-    ///   subscription did not start. Then the stream is finished with the
-    ///   error.
+    /// - Returns: The route that carries the subscription.
+    /// - Throws: ``SAHGraphQLError/connectionClosed`` for a lost connection,
+    ///   or the refusal of the agent. The subscription is then not routed.
     private static func start(
         _ request: SAHGraphQLClient.Request,
         id: SAH.GraphQL.SubscriptionId,
         continuation: SAHGraphQLSubscriptions.Continuation,
         on model: ConnectionModel
-    ) async -> SAHGraphQLRoute? {
-        do {
-            let route = try await model.graphQLRoute()
-            guard route.subscriptions.open(id, continuation) else {
-                throw SAHGraphQLError.connectionClosed
-            }
-            do {
-                _ = try await mappingClose {
-                    try await route.connection.callExtensionMethod(
-                        SAH.GraphQL.Method.subscribe, request.subscribeParams(id: id),
-                        returning: SAH.GraphQL.SubscribeResponse.self)
-                }
-            } catch {
-                route.subscriptions.remove(id)
-                throw error
-            }
-            return route
-        } catch {
-            continuation.finish(throwing: error)
-            return nil
+    ) async throws -> SAHGraphQLRoute {
+        let route = try await model.graphQLRoute()
+        guard route.subscriptions.open(id, continuation) else {
+            throw SAHGraphQLError.connectionClosed
         }
+        do {
+            _ = try await mappingClose {
+                try await route.connection.callExtensionMethod(
+                    SAH.GraphQL.Method.subscribe, request.subscribeParams(id: id),
+                    returning: SAH.GraphQL.SubscribeResponse.self)
+            }
+        } catch {
+            route.subscriptions.remove(id)
+            throw error
+        }
+        return route
     }
 
-    /// Stops one subscription whose caller stopped the iteration.
+    /// Stops one subscription whose caller stopped the iteration, or was
+    /// cancelled before the answer.
     ///
     /// The call waits until the subscribe request has its answer. It sends
     /// `_sah/graphql/unsubscribe` only when the subscription started and is
@@ -179,8 +184,10 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     /// - Parameters:
     ///   - id: The subscription id.
     ///   - start: The task that started the subscription.
-    private static func stop(_ id: SAH.GraphQL.SubscriptionId, startedBy start: Task<SAHGraphQLRoute?, Never>) async {
-        guard let route = await start.value, route.subscriptions.remove(id) != nil else {
+    private static func stop(
+        _ id: SAH.GraphQL.SubscriptionId, startedBy start: Task<SAHGraphQLRoute, any Error>
+    ) async {
+        guard let route = try? await start.value, route.subscriptions.remove(id) != nil else {
             return
         }
         do {

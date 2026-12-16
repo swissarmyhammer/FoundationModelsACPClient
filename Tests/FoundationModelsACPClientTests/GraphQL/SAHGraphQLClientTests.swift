@@ -74,16 +74,23 @@ private final class EndingStubHandler: SAHGraphQLStubHandler {
     /// The error that ends each subscription, or `nil` for a completion.
     let endError: SAHGraphQLError?
 
-    init(events: [JSONValue], endError: SAHGraphQLError?) {
+    /// The error that refuses each subscription, or `nil` to start it.
+    let startError: SAHGraphQLError?
+
+    init(events: [JSONValue], endError: SAHGraphQLError?, startError: SAHGraphQLError? = nil) {
         self.events = events
         self.endError = endError
+        self.startError = startError
     }
 
     func execute(_ request: SAHGraphQLClient.Request) async throws -> JSONValue {
         throw SAHGraphQLError.connectionClosed
     }
 
-    func subscribe(_ request: SAHGraphQLClient.Request) -> AsyncThrowingStream<JSONValue, any Error> {
+    func subscribe(_ request: SAHGraphQLClient.Request) async throws -> AsyncThrowingStream<JSONValue, any Error> {
+        if let startError {
+            throw startError
+        }
         let (stream, continuation) = AsyncThrowingStream<JSONValue, any Error>.makeStream()
         for event in events {
             continuation.yield(event)
@@ -151,11 +158,11 @@ struct SAHGraphQLClientTests {
         }
     }
 
-    @Test func subscribeGivesEachResultAndEndsAtCompletion() async {
+    @Test func subscribeGivesEachResultAndEndsAtCompletion() async throws {
         let events: [JSONValue] = [.object(["data": .number(1)]), .object(["data": .number(2)])]
         let client = SAHGraphQLClient(stub: EndingStubHandler(events: events, endError: nil))
 
-        let (elements, error) = await client.subscribe(
+        let (elements, error) = try await client.subscribe(
             sessionId: sessionId, document: "subscription { changes }"
         ).collect()
 
@@ -167,11 +174,11 @@ struct SAHGraphQLClientTests {
         SAHGraphQLError.graphQL(.array([.object(["extensions": .object(["code": .string("CURSOR_EXPIRED")])])])),
         SAHGraphQLError.connectionClosed,
     ])
-    func subscribeThrowsTheTypedErrorThatEndsTheSubscription(endError: SAHGraphQLError) async {
+    func theStreamThrowsTheTypedErrorThatEndsTheSubscription(endError: SAHGraphQLError) async throws {
         let events: [JSONValue] = [.object(["data": .number(1)])]
         let client = SAHGraphQLClient(stub: EndingStubHandler(events: events, endError: endError))
 
-        let (elements, error) = await client.subscribe(
+        let (elements, error) = try await client.subscribe(
             sessionId: sessionId, document: "subscription { changes }"
         ).collect()
 
@@ -179,10 +186,19 @@ struct SAHGraphQLClientTests {
         #expect(error as? SAHGraphQLError == endError)
     }
 
+    @Test func subscribeThrowsTheRefusalOfTheHandlerAtTheCall() async {
+        let client = SAHGraphQLClient(
+            stub: EndingStubHandler(events: [], endError: nil, startError: .connectionClosed))
+
+        await #expect(throws: SAHGraphQLError.connectionClosed) {
+            _ = try await client.subscribe(sessionId: sessionId, document: "subscription { changes }")
+        }
+    }
+
     @Test func aStoppedIterationTerminatesTheSubscriptionOfTheHandler() async throws {
         let handler = RecordingStubHandler(events: [.object(["data": .number(1)])])
         let client = SAHGraphQLClient(stub: handler)
-        let stream = client.subscribe(
+        let stream = try await client.subscribe(
             sessionId: sessionId,
             document: "subscription { changes }",
             variables: ["after": .string("cursor-7")]

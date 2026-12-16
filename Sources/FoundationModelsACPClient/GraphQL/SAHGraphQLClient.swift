@@ -175,7 +175,20 @@ public final class SAHGraphQLClient: Sendable {
     }
 
     /// Starts a subscription (`_sah/graphql/subscribe`) on the one endpoint
-    /// of the server.
+    /// of the server, and waits until it is live.
+    ///
+    /// The call returns when the agent answered the request. That answer tells
+    /// that the subscription is live (`SAH.GraphQL.SubscribeResponse`). Thus a
+    /// client that must lose no change calls `subscribe` first, and then reads
+    /// the state: each change after that read is in the stream. A result that the agent sends before its answer
+    /// is in the stream too.
+    ///
+    /// A subscription that does not start throws at the call, and gives no
+    /// stream: a call with no open connection, a connection that closes
+    /// before the answer, and a request that the agent refuses. A cancel of
+    /// the calling task ends the wait at once. The client then sends
+    /// `_sah/graphql/unsubscribe` when the agent starts the subscription after
+    /// all.
     ///
     /// Each element is one GraphQL result of `_sah/graphql/next`, in the
     /// order that the server sends them. The client gives each new
@@ -188,19 +201,14 @@ public final class SAHGraphQLClient: Sendable {
     ///   ends, and nothing throws.
     /// - `_sah/graphql/error` throws ``SAHGraphQLError/graphQL(_:)`` with the
     ///   `errors` array that the server sent.
-    /// - A closed connection throws ``SAHGraphQLError/connectionClosed``. A
-    ///   subscribe with no open connection throws it too.
-    /// - A refused `_sah/graphql/subscribe` request throws the
-    ///   `RequestError` of the agent.
+    /// - A closed connection throws ``SAHGraphQLError/connectionClosed``.
     /// - The client does not subscribe again by itself, after each of these
     ///   ends. The client model decides when to resume, and from which
     ///   cursor.
     /// - When the caller stops the iteration of the stream (its task is
     ///   cancelled, or the stream is released), the client sends
-    ///   `_sah/graphql/unsubscribe` for the subscription id. It sends it
-    ///   after the answer to `_sah/graphql/subscribe`, so the server stops a
-    ///   subscription that it started. After the end of the stream, the
-    ///   client sends no unsubscribe.
+    ///   `_sah/graphql/unsubscribe` for the subscription id. After the end of
+    ///   the stream, the client sends no unsubscribe.
     ///
     /// - Parameters:
     ///   - sessionId: The session that selects the data of the call, or `nil`
@@ -208,14 +216,19 @@ public final class SAHGraphQLClient: Sendable {
     ///   - document: The GraphQL document.
     ///   - variables: The variables of the operation.
     ///   - operationName: The operation in the document to run.
-    /// - Returns: The stream of the GraphQL results.
+    /// - Returns: The stream of the GraphQL results of the live subscription.
+    /// - Throws: ``SAHGraphQLError/connectionClosed`` when no connection is
+    ///   open or the connection closes before the answer, a `RequestError`
+    ///   when the agent refuses the request, `CancellationError` when the
+    ///   calling task is cancelled before the answer, or an error of the stub
+    ///   handler.
     public func subscribe(
         sessionId: SessionId?,
         document: String,
         variables: [String: JSONValue] = [:],
         operationName: String? = nil
-    ) -> AsyncThrowingStream<JSONValue, any Error> {
-        backend.subscribe(
+    ) async throws -> AsyncThrowingStream<JSONValue, any Error> {
+        try await backend.subscribe(
             Request(
                 sessionId: sessionId,
                 document: document,
