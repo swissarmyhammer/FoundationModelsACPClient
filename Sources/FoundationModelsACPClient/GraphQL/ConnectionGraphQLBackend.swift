@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModelsACP
+import Synchronization
 
 /// The calls that a ``SAHGraphQLClient`` gives to the place that answers
 /// them: a stub handler, or an ACP connection.
@@ -61,18 +62,53 @@ struct SAHGraphQLRoute: Sendable {
     let logger: ACPLogger
 }
 
+/// The route of the open connection of a ``ConnectionModel``, for a reader on
+/// each thread.
+///
+/// The model writes the box on the main actor: the route of a connection when
+/// it opens, and `nil` when it closes. A GraphQL call reads the box on the
+/// thread of the call, so it needs no turn of the main actor to find its
+/// connection. A busy main thread, for example one that draws a window, then
+/// does not delay a call that a background task started.
+///
+/// A route is one immutable value and a `Mutex` holds it, so a reader gets
+/// the route of one connection as a whole: never the connection of one
+/// connect with the subscriptions of another. A call that starts while the
+/// model changes the route uses the route before or after the change.
+final class SAHGraphQLRouteBox: Sendable {
+    /// The route of the open connection, or `nil` when no connection is open.
+    private let route = Mutex<SAHGraphQLRoute?>(nil)
+
+    /// The route of the open connection, or `nil` when no connection is open.
+    var current: SAHGraphQLRoute? {
+        route.withLock { $0 }
+    }
+
+    /// Replaces the route.
+    ///
+    /// - Parameter route: The route of the connection that opened, or `nil`
+    ///   for the close of the open connection.
+    func set(_ route: SAHGraphQLRoute?) {
+        self.route.withLock { $0 = route }
+    }
+}
+
 extension ConnectionModel {
-    /// The open connection and its GraphQL subscriptions, from the
-    /// connection state of the built-in ``SAHGraphQLExtension``.
+    /// The open connection and its GraphQL subscriptions.
+    ///
+    /// The call is not isolated to the main actor, and it does not suspend:
+    /// it reads the ``SAHGraphQLRouteBox`` of the model. Thus each call of a
+    /// ``SAHGraphQLClient`` finds its connection on the thread that it runs
+    /// on.
     ///
     /// - Returns: The route of the open connection.
     /// - Throws: ``SAHGraphQLError/connectionClosed`` when no connection is
     ///   open.
-    func graphQLRoute() throws -> SAHGraphQLRoute {
-        guard let connection, let subscriptions = extensionState(SAHGraphQLExtension.self)?.subscriptions else {
+    nonisolated func graphQLRoute() throws -> SAHGraphQLRoute {
+        guard let route = graphQLRouteBox.current else {
             throw SAHGraphQLError.connectionClosed
         }
-        return SAHGraphQLRoute(connection: connection, subscriptions: subscriptions, logger: connectionLogger)
+        return route
     }
 }
 
@@ -82,6 +118,9 @@ extension ConnectionModel {
 /// Each call uses the connection that is open when the call starts. A
 /// connection that closes during a call gives
 /// ``SAHGraphQLError/connectionClosed``.
+///
+/// No call takes a turn of the main actor: each one reads its route with
+/// ``ConnectionModel/graphQLRoute()``, on the thread of the call.
 struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     /// The model whose open connection carries each call.
     let model: ConnectionModel
@@ -91,7 +130,7 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     let sleepForTheAnswerTimeLimit: @Sendable () async throws -> Void
 
     func execute(_ request: SAHGraphQLClient.Request) async throws -> JSONValue {
-        let route = try await model.graphQLRoute()
+        let route = try model.graphQLRoute()
         let result = try await Self.mappingClose {
             try await route.connection.callExtensionMethod(
                 SAH.GraphQL.Method.execute, request.executeParams, returning: SAH.GraphQL.ExecutionResult.self)
@@ -117,7 +156,7 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     /// reader of the stream stops, and when the call throws for another
     /// reason than a refusal of the agent or the close of the connection.
     func subscribe(_ request: SAHGraphQLClient.Request) async throws -> AsyncThrowingStream<JSONValue, any Error> {
-        let subscription = RoutedSubscription(route: try await model.graphQLRoute())
+        let subscription = RoutedSubscription(route: try model.graphQLRoute())
         let (stream, continuation) = AsyncThrowingStream<JSONValue, any Error>.makeStream()
         guard subscription.route.subscriptions.open(subscription.id, continuation) else {
             throw SAHGraphQLError.connectionClosed
@@ -147,7 +186,7 @@ struct ConnectionGraphQLBackend: SAHGraphQLBackend {
     }
 
     func endpoints() async throws -> [SAHGraphQLClient.Endpoint] {
-        let route = try await model.graphQLRoute()
+        let route = try model.graphQLRoute()
         let response = try await Self.mappingClose {
             try await route.connection.callExtensionMethod(
                 SAH.GraphQL.Method.endpoints, SAH.GraphQL.EndpointsRequest(),

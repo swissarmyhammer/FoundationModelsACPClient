@@ -139,6 +139,10 @@ public final class SAHGraphQLClient: Sendable {
     /// of the client. A call with no open connection throws
     /// ``SAHGraphQLError/connectionClosed``.
     ///
+    /// No call takes a turn of the main actor. A call from a background task
+    /// gives its result as soon as the agent answers, also while the main
+    /// thread is busy, for example with the update of a window.
+    ///
     /// The time limit of the subscribe answer is a limit of this client. The
     /// `RequestTimeLimit` of the connection does not change it, so a
     /// connection with no request limit still gives a `subscribe` that ends.

@@ -196,6 +196,13 @@ public final class ConnectionModel {
     /// that comes from an earlier connection changes nothing.
     @ObservationIgnored private(set) var connection: ClientSideConnection?
 
+    /// The GraphQL route of ``connection``, for a reader on each thread.
+    ///
+    /// The model sets it in the same main-actor step that sets
+    /// ``connection``, so the two never disagree for a reader on the main
+    /// actor. ``graphQLRoute()`` reads it with no turn of the main actor.
+    nonisolated let graphQLRouteBox = SAHGraphQLRouteBox()
+
     /// The extensions of the host, in the order of ``addExtension(_:)``. The
     /// model keeps one extension for each type. Each connect puts the
     /// built-in extensions of the connection before them.
@@ -515,6 +522,13 @@ public final class ConnectionModel {
         ) { _ in served }
         pendingLimits = bufferLimits
         connection = opened
+        // The route takes the subscriptions and the logger of this connect,
+        // not those that the model holds now: the wait above can let another
+        // connect replace them.
+        graphQLRouteBox.set(
+            opening.state(of: SAHGraphQLExtension.self).map {
+                SAHGraphQLRoute(connection: opened, subscriptions: $0.subscriptions, logger: connectionLogger)
+            })
         connectionBox.set(opened)
         requestWatch = watchOutgoingRequests(of: opened)
         startEventConsumer(on: opened)
@@ -589,6 +603,7 @@ public final class ConnectionModel {
     private func connectionDidClose(_ closed: ClientSideConnection, because reason: ConnectionCloseReason) {
         guard closed === connection else { return }
         connection = nil
+        graphQLRouteBox.set(nil)
         openedExtensions?.didClose()
         connectionGeneration += 1
         state = ConnectionState(closedBecause: reason)
